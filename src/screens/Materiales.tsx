@@ -58,7 +58,7 @@ export function MaterialForm({ route }: P<'MaterialForm'>) {
   const tiendas = usuario?.tiendas ?? [];
   const [ini] = useState(() => ({
     nombre: m?.nombre ?? '', tipo: m?.tipo ?? '', codigo: m?.codigo ?? '', compra: m ? String(Number(m.precioCompra)) : '', venta: m ? String(Number(m.precioVenta)) : '',
-    t: Object.fromEntries(tiendas.map((x) => [x.id, { on: m ? controla(m, x.id) : false, stock: String(m?.stockPorTienda[x.id] ?? 0), min: String(m?.stockMinimo[x.id] ?? 0) }])) as Record<string, { on: boolean; stock: string; min: string }>,
+    t: Object.fromEntries(tiendas.map((x) => [x.id, { on: m ? controla(m, x.id) : false, stock: String(m?.stockPorTienda[x.id] ?? ''), min: m && controla(m, x.id) ? String(m.stockMinimo[x.id] ?? '') : '' }])) as Record<string, { on: boolean; stock: string; min: string }>,
   }));
   const [f, setF] = useState(ini);
   const [ver, setVer] = useState(false);
@@ -105,27 +105,27 @@ export function MaterialForm({ route }: P<'MaterialForm'>) {
 
 export function Stock({ route }: P<'Stock'>) {
   const m = route.params.material;
-  const { negocioId, usuario, tienda } = useAuth();
+  const { negocioId, usuario } = useAuth();
   const { ocupado, ejecutar } = useAccion();
   const tiendas = usuario?.tiendas ?? [];
   const conControl = tiendas.filter((t) => controla(m, t.id));
   const transferible = usuario?.rol === 'Administrador' && conControl.length > 0 && tiendas.length > 1;
-  const [modo, setModo] = useState<'sumar' | 'mover'>('sumar');
-  const [origen, setOrigen] = useState(conControl.find((t) => t.id === tienda)?.id ?? conControl[0]?.id ?? '');
+  const [modo, setModo] = useState<'' | 'sumar' | 'mover'>(transferible ? '' : 'sumar');
+  const [origen, setOrigen] = useState('');
   const [destino, setDestino] = useState('');
   const [cant, setCant] = useState('');
   const salir = useSalidaSegura(!!cant);
   const n = /^\d+$/.test(cant) ? Number(cant) : 0;
   const hay = Number(m.stockPorTienda[origen] ?? 0);
-  const err = !origen ? 'Elige la tienda' : n <= 0 ? 'Cantidad entera mayor a 0' : modo === 'mover' ? (!destino ? 'Elige el destino' : destino === origen ? 'Deben ser distintas' : n > hay ? `Solo hay ${hay}` : null) : null;
+  const err = !modo ? 'Elige qué quieres hacer' : !origen ? 'Elige la tienda' : n <= 0 ? 'Cantidad entera mayor a 0' : modo === 'mover' ? (!destino ? 'Elige el destino' : destino === origen ? 'Deben ser distintas' : n > hay ? `Solo hay ${hay}` : null) : null;
   const guardar = () => void ejecutar(() => (modo === 'sumar' ? materiales.sumar(m.id, origen, n, negocioId) : materiales.transferir(m.id, origen, destino, n, negocioId)), 'Stock actualizado').then((ok) => ok && salir());
   const op = (l: typeof tiendas) => l.map((t) => ({ v: t.id, t: t.nombre, d: controla(m, t.id) ? `Stock: ${m.stockPorTienda[t.id]}` : 'Sin control de stock' }));
   return (
     <Pantalla pie={<>{!!err && !!cant && <Txt t={13} c={C.rojo}>{err}</Txt>}<Boton titulo="Confirmar" onPress={guardar} off={!!err} cargando={ocupado} /></>}>
       <Txt b t={18}>{m.nombre}</Txt>
       {conControl.length === 0 && <Nota>Este producto no controla stock en tus tiendas. Actívalo al editarlo.</Nota>}
-      {transferible && <Segmentos opciones={[{ v: 'sumar', t: 'Agregar stock' }, { v: 'mover', t: 'Transferir' }]} valor={modo} onChange={setModo} />}
-      <Selector label={modo === 'mover' ? 'Desde' : 'Tienda'} valor={origen} opciones={op(conControl)} onChange={setOrigen} />
+      {transferible && <Segmentos<'' | 'sumar' | 'mover'> opciones={[{ v: 'sumar', t: 'Agregar stock' }, { v: 'mover', t: 'Transferir' }]} valor={modo} onChange={setModo} />}
+      {!!modo && <Selector label={modo === 'mover' ? 'Desde' : 'Tienda'} valor={origen} opciones={op(conControl)} onChange={setOrigen} />}
       {modo === 'mover' && <Selector label="Hacia" valor={destino} opciones={op(conControl.filter((t) => t.id !== origen))} onChange={setDestino} />}
       <Campo label="Cantidad" keyboardType="number-pad" value={cant} onChangeText={setCant} />
     </Pantalla>

@@ -6,7 +6,7 @@ import { usuarios } from '../lib/api';
 import { normalizar } from '../lib/formato';
 import { useAccion, useCargar, useSalidaSegura } from '../lib/hooks';
 import { ETIQUETA, permisosDe, porDefecto, TODOS } from '../lib/permisos';
-import { PAISES, celularOk, separar } from '../lib/telefono';
+import { PAISES, errorCelular, separar } from '../lib/telefono';
 import type { Rol, UsuarioFila } from '../lib/tipos';
 import { navRef, type P } from '../navigation/rutas';
 import { Clave } from './Acceso';
@@ -56,8 +56,8 @@ export function UsuarioForm({ route }: P<'UsuarioForm'>) {
   const tiendas = usuario?.tiendas ?? [];
   const [pais0, cel0] = separar(u?.phoneNumber);
   const [ini] = useState(() => ({
-    rol: (u?.role ?? 'Vendedor') as Rol, carnet: u?.carnet ?? '', nombre: u?.name ?? '', apellido: u?.lastname ?? '', pais: pais0, cel: cel0, usuario: u?.username ?? '', clave: '', clave2: '',
-    tiendas: u ? u.tiendaIds.map(String).filter((t) => tiendas.some((x) => x.id === t)) : tiendas.length === 1 ? [tiendas[0].id] : [],
+    rol: (u?.role ?? '') as Rol | '', carnet: u?.carnet ?? '', nombre: u?.name ?? '', apellido: u?.lastname ?? '', pais: pais0, cel: cel0, usuario: u?.username ?? '', clave: '', clave2: '',
+    tiendas: u ? u.tiendaIds.map(String).filter((t) => tiendas.some((x) => x.id === t)) : [],
   }));
   const [f, setF] = useState(ini);
   const [ver, setVer] = useState(false);
@@ -66,7 +66,7 @@ export function UsuarioForm({ route }: P<'UsuarioForm'>) {
   const igual = !!u && f.cel === cel0 && f.pais === pais0;
   const err = {
     carnet: (u && f.carnet === u.carnet) || /^(?=.*\d)[A-Z0-9]{5,12}$/.test(f.carnet) ? null : 'De 5 a 12 letras y números, con al menos un número',
-    nombre: f.nombre.trim() ? null : 'Requerido', apellido: f.apellido.trim() ? null : 'Requerido', cel: igual || celularOk(f.pais, f.cel) ? null : 'Número inválido para el país',
+    nombre: f.nombre.trim() ? null : 'Requerido', apellido: f.apellido.trim() ? null : 'Requerido', cel: igual ? null : errorCelular(f.pais, f.cel),
     usuario: f.usuario.length >= 3 ? null : 'Mínimo 3 caracteres',
     clave: u && !f.clave ? null : f.clave.length >= 6 && /[a-zA-Z]/.test(f.clave) && /\d/.test(f.clave) ? null : 'Mínimo 6 caracteres, con letras y números',
     clave2: f.clave === f.clave2 ? null : 'No coincide', tiendas: f.tiendas.length ? null : 'Elige al menos una tienda',
@@ -74,7 +74,7 @@ export function UsuarioForm({ route }: P<'UsuarioForm'>) {
   const e = (k: keyof typeof err) => (ver ? err[k] : null);
   const guardar = () => {
     setVer(true);
-    if (Object.values(err).some(Boolean)) return;
+    if (!f.rol || Object.values(err).some(Boolean)) return;
     const t = { tiendaId: f.tiendas[0], tiendaIds: f.tiendas };
     void ejecutar(async () => {
       if (u) return usuarios.editar(u.id, { name: f.nombre.trim(), lastname: f.apellido.trim(), phoneNumber: igual ? u.phoneNumber : `${f.pais} ${f.cel}`, username: f.usuario, carnet: f.carnet, role: f.rol, ...t, ...(f.clave ? { password: f.clave } : {}) });
@@ -87,8 +87,9 @@ export function UsuarioForm({ route }: P<'UsuarioForm'>) {
   return (
     <Pantalla pie={<Boton titulo="Guardar" icono="content-save" onPress={guardar} cargando={ocupado} />}>
       <Txt b>Rol</Txt>
-      <Segmentos opciones={(u ? [u.role] : roles).map((r) => ({ v: r, t: r }))} valor={f.rol} onChange={(rol) => set({ rol, tiendas: rol === 'Vendedor' ? f.tiendas.slice(0, 1) : f.tiendas })} />
-      {f.rol === 'Vendedor' ? (
+      {ver && !f.rol && <Txt t={13} c={C.rojo}>Elige el rol</Txt>}
+      <Segmentos<Rol | ''> opciones={(u ? [u.role] : roles).map((r) => ({ v: r, t: r }))} valor={f.rol} onChange={(rol) => set({ rol, tiendas: rol === 'Vendedor' ? f.tiendas.slice(0, 1) : f.tiendas })} />
+      {!f.rol ? null : f.rol === 'Vendedor' ? (
         <Selector label="Tienda" valor={f.tiendas[0] ?? ''} opciones={tiendas.map((t) => ({ v: t.id, t: t.nombre }))} onChange={(v) => set({ tiendas: [v] })} error={e('tiendas')} />
       ) : (
         <Tarjeta><Txt b>Tiendas</Txt>{tiendas.map((t) => <Interruptor key={t.id} label={t.nombre} valor={f.tiendas.includes(t.id)} onChange={(on) => set({ tiendas: on ? [...f.tiendas, t.id] : f.tiendas.filter((x) => x !== t.id) })} />)}{!!e('tiendas') && <Txt t={13} c={C.rojo}>{e('tiendas')}</Txt>}</Tarjeta>

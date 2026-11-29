@@ -7,7 +7,7 @@ import { clientes, materiales, medidas } from '../lib/api';
 import { pdfMedidas } from '../lib/documentos';
 import { bs, diaLegible, fechaHora } from '../lib/formato';
 import { useAccion, useCargar, useSalidaSegura } from '../lib/hooks';
-import { PAISES, celularOk, llamar, separar, whatsapp } from '../lib/telefono';
+import { PAISES, errorCelular, llamar, separar, whatsapp } from '../lib/telefono';
 import type { Cliente } from '../lib/tipos';
 import { navRef, type P } from '../navigation/rutas';
 
@@ -110,7 +110,7 @@ export function ClienteForm({ route }: P<'ClienteForm'>) {
   const err = {
     nombre: f.nombre.trim() ? null : 'Requerido', apellidos: f.apellidos.trim() ? null : 'Requerido',
     carnet: (c && f.carnet === c.carnet) || /^(?=.*\d)[A-Z0-9]{5,12}$/.test(f.carnet) ? null : 'De 5 a 12 letras y números, con al menos un número',
-    celular: igual || celularOk(f.pais, f.celular) ? null : 'Número inválido para el país',
+    celular: igual ? null : errorCelular(f.pais, f.celular),
   };
   const guardar = () => {
     setVer(true);

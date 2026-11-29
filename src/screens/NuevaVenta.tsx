@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { EditorMedidas, ElegirArticulo, ElegirCliente, ElegirMedida, FormularioPago, nombreDe, organicoArticulo, TiendaRequerida, useCajaAbierta, VerMedidas } from '../components/negocio';
-import { Boton, BotonIco, Campo, confirmar, Dato, Fila, Hoja, Nota, Pantalla, Segmentos, Tarjeta, Txt } from '../components/ui';
+import { Pressable } from 'react-native';
+import { EditorMedidas, ElegirArticulo, ElegirCliente, ElegirMedida, FormularioPago, nombreDe, organicoArticulo, useCajaAbierta, VerMedidas } from '../components/negocio';
+import { Boton, BotonIco, Campo, confirmar, Dato, Fila, Hoja, Ico, Nota, Pantalla, Segmentos, Tarjeta, Txt } from '../components/ui';
 import { C } from '../config';
 import { useAuth } from '../context/Auth';
 import { useToast } from '../context/Toast';
@@ -30,7 +31,7 @@ export function NuevaVenta({ navigation }: { navigation: any }) {
 }
 
 function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => void }) {
-  const { usuario, tienda, tiendaNombre, puedeCambiarTienda, negocioId, puede } = useAuth();
+  const { usuario, tienda, tiendaNombre, negocioId, puede } = useAuth();
   const toast = useToast();
   const { ocupado, ejecutar } = useAccion();
   const [cliente, setCliente] = useState<Cliente | null>(null);
@@ -43,6 +44,8 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
   const [prods, setProds] = useState<Prod[]>([]);
   const [descuento, setDescuento] = useState('');
   const [motivo, setMotivo] = useState('');
+  const [conDescuento, setConDescuento] = useState(false);
+  const [revisando, setRevisando] = useState(false);
   const [pago, setPago] = useState(pagoInicial());
   const [elegir, setElegir] = useState<null | 'cliente' | 'medida' | 'tipo' | 'producto' | { id: string; r: Ranura }>(null);
   const [hecha, setHecha] = useState<{ venta: Venta; medidas: Medidas; tienda: string } | null>(null);
@@ -92,7 +95,7 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
   const requiereTienda = tienda === 'todas';
 
   const error =
-    requiereTienda ? 'Elige la tienda' : abierta === false ? 'La caja está cerrada: ábrela para vender' : errorCaja ? `No se pudo consultar la caja: ${errorCaja}` : abierta === null ? 'Consultando caja…'
+    requiereTienda ? 'Elige la tienda en la cabecera' : abierta === false ? 'La caja está cerrada: ábrela para vender' : errorCaja ? `No se pudo consultar la caja: ${errorCaja}` : abierta === null ? 'Consultando caja…'
     : !lentes.length && !prods.length ? 'Agrega al menos un lente o producto'
     : lentes.length && !cliente ? 'Elige el cliente'
     : lentes.length && !medidasValidas(m) ? 'Completa las medidas: esfera, y eje si hay cilindro'
@@ -104,10 +107,9 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
 
   const guardar = async () => {
     if (error) return;
-    if (!(await confirmar('Confirmar venta', `${cliente ? nombreDe(cliente) : 'Sin cliente'}\nTotal ${bs(total)} · Paga ${bs(pagoFinal.monto)} (${pagoFinal.metodo})\nSaldo ${bs(total - pagoFinal.monto)}`, 'Registrar'))) return;
     const efectivo = pagoFinal.metodo === 'Efectivo' ? pagoFinal.monto : pagoFinal.detalleMixto?.efectivo ?? 0;
     const qr = pagoFinal.metodo === 'QR' ? pagoFinal.monto : pagoFinal.detalleMixto?.qr ?? 0;
-    await ejecutar(async () => {
+    const ok = await ejecutar(async () => {
       const r = await api.registrar({
         negocioId, tiendaId: tienda, tiendaNombre, clientId: cliente?.id ?? '', clientName: cliente ? nombreDe(cliente) : 'Cliente sin registrar',
         sistemaLente: lentes[0]?.tipo ?? 'No especificado', subtotal, descuento: desc, motivoDescuento: motivo.trim(), total,
@@ -127,6 +129,7 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
         },
       });
     }, 'Venta registrada');
+    if (ok) setRevisando(false);
   };
 
   const agregar = (p: Articulo) => {
@@ -158,9 +161,9 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
 
   return (
     <>
-      <Pantalla pie={<><Dato k="Total" v={bs(total)} b />{!!error && <Txt t={13} c={C.rojo}>{error}</Txt>}<Boton titulo="Registrar venta" icono="check" onPress={guardar} off={!!error} cargando={ocupado} /></>}>
+      <Pantalla pie={<><Dato k="Total" v={bs(total)} b />{!!error && <Txt t={13} c={C.rojo}>{error}</Txt>}<Boton titulo="Revisar y registrar" icono="clipboard-check-outline" onPress={() => setRevisando(true)} off={!!error} /></>}>
         {(!!cliente || prods.length > 0) && <Boton chico tipo="borde" titulo="Vaciar venta" icono="delete-sweep" off={ocupado} onPress={async () => { if (await confirmar('Vaciar venta', 'Se perderá lo que llevas cargado.', 'Vaciar', true)) onNueva(); }} />}
-        {puedeCambiarTienda && <TiendaRequerida />}
+        {requiereTienda && <Nota>Elige la tienda arriba, en la cabecera, para poder vender.</Nota>}
         {abierta === false && <Nota tono="rojo">La caja está cerrada. {puede('caja') ? 'Ábrela para vender.' : 'Pide que la abran.'}</Nota>}
         {(abierta === false || !!errorCaja) && puede('caja') && <Boton tipo="borde" titulo="Ir a Caja" icono="cash-register" onPress={() => navigation.navigate('Caja')} />}
 
@@ -215,14 +218,46 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
         <Txt b t={18}>Pago</Txt>
         <Tarjeta style={{ gap: 12 }}>
           <Dato k="Subtotal" v={bs(subtotal)} />
-          <Campo label="Descuento (Bs)" keyboardType="decimal-pad" value={descuento} onChangeText={setDescuento} />
-          {desc > 0 && <Campo label="Motivo del descuento" value={motivo} onChangeText={setMotivo} />}
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: conDescuento }} accessibilityLabel="Descuento" style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}
+            onPress={() => { if (conDescuento) { setDescuento(''); setMotivo(''); } setConDescuento(!conDescuento); }}>
+            <Ico n="tag-outline" c={C.primario} /><Txt c={C.primario} b style={{ flex: 1 }}>{conDescuento ? 'Quitar descuento' : 'Agregar descuento'}</Txt><Ico n={conDescuento ? 'chevron-up' : 'chevron-down'} c={C.primario} />
+          </Pressable>
+          {conDescuento && (
+            <>
+              <Campo label="Descuento (Bs)" keyboardType="decimal-pad" value={descuento} onChangeText={setDescuento} />
+              <Campo label="Motivo del descuento" value={motivo} onChangeText={setMotivo} />
+            </>
+          )}
           <Dato k="Total" v={bs(total)} b />
           <FormularioPago valor={pago} onChange={setPago} saldo={total} />
           {!errorPago && <Dato k="Saldo pendiente" v={bs(total - pagoFinal.monto)} />}
         </Tarjeta>
       </Pantalla>
 
+      <Hoja visible={revisando} titulo="Confirmar venta" onCerrar={() => setRevisando(false)} ocupado={ocupado}
+        pie={<>{!!error && <Txt t={13} c={C.rojo}>{error}</Txt>}<Boton titulo="Registrar venta" icono="check" onPress={guardar} off={!!error} cargando={ocupado} /></>}>
+        <Tarjeta><Dato k="Tienda" v={tiendaNombre} /><Dato k="Cliente" v={cliente ? nombreDe(cliente) : 'Sin cliente'} b /></Tarjeta>
+        {lentes.map((l) => (
+          <Tarjeta key={l.id}>
+            <Dato k={`Lente ${l.tipo}`} v={bs(precio(l))} b />
+            <Txt t={13} c={C.suave}>Grado {grado(l.tipo, m).toFixed(2)}</Txt>
+            {l.organico && <Dato k={`Orgánico: ${l.organico.nombre}`} v={`2 × ${bs(l.organico.precio)}`} />}
+            <Dato k={`Montura: ${l.montura?.nombre ?? 'sin montura'}`} v={l.montura ? bs(l.montura.precio) : '—'} />
+            {l.franela && <Dato k={`Franela: ${l.franela.nombre}`} v="Incluida" />}
+            {l.estuche && <Dato k={`Estuche: ${l.estuche.nombre}`} v="Incluido" />}
+          </Tarjeta>
+        ))}
+        {lentes.length > 0 && <Tarjeta><Txt b>Medidas</Txt><VerMedidas m={m} />{!!nota && <Txt t={13} c={C.suave}>Nota: {nota}</Txt>}</Tarjeta>}
+        {prods.length > 0 && <Tarjeta><Txt b>Productos</Txt>{prods.map((p) => <Dato key={p.id} k={`${p.cantidad} × ${p.nombre}`} v={bs(p.precio * p.cantidad)} />)}</Tarjeta>}
+        <Tarjeta>
+          <Dato k="Subtotal" v={bs(subtotal)} />
+          {desc > 0 && <Dato k={`Descuento (${motivo.trim()})`} v={`− ${bs(desc)}`} />}
+          <Dato k="Total" v={bs(total)} b />
+          <Dato k={`Paga en ${pagoFinal.metodo}`} v={bs(pagoFinal.monto)} c={C.verde} b />
+          {pagoFinal.detalleMixto && <Txt t={13} c={C.suave}>QR {bs(pagoFinal.detalleMixto.qr)} · Efectivo {bs(pagoFinal.detalleMixto.efectivo)}</Txt>}
+          <Dato k="Saldo pendiente" v={bs(total - pagoFinal.monto)} c={total > pagoFinal.monto ? C.rojo : undefined} b />
+        </Tarjeta>
+      </Hoja>
       <ElegirCliente visible={elegir === 'cliente'} onCerrar={() => setElegir(null)} onElegir={(c) => void elegirCliente(c)} onNuevo={() => { setElegir(null); navigation.navigate('ClienteForm', {}); }} />
       <ElegirMedida clienteId={cliente?.id ?? ''} visible={elegir === 'medida'} onCerrar={() => setElegir(null)} onElegir={(g) => {
         ponerMedidas({ lejosDerecho: g.lejosDerecho, lejosIzquierdo: g.lejosIzquierdo, cercaDerecho: g.cercaDerecho, cercaIzquierdo: g.cercaIzquierdo, dip: g.dip, add: g.add }, false);

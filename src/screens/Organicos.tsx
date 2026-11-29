@@ -39,8 +39,8 @@ export function OrganicoForm({ route }: P<'OrganicoForm'>) {
   const o = route.params?.organico;
   const { ocupado, ejecutar } = useAccion();
   const [ini] = useState(() => ({
-    nombre: o?.nombre ?? '', tipo: (o?.tipo ?? 'Monofocal') as Tipo,
-    r: (o?.rangos ?? [{ esferaInicio: 0, esferaFin: 2, precioCompra: 0, precioVenta: 0 }]).map((x) => ({ i: String(x.esferaInicio), f: String(x.esferaFin), c: String(x.precioCompra), v: String(x.precioVenta) })),
+    nombre: o?.nombre ?? '', tipo: (o?.tipo ?? '') as Tipo | '',
+    r: o ? o.rangos.map((x) => ({ i: String(x.esferaInicio), f: String(x.esferaFin), c: String(x.precioCompra), v: String(x.precioVenta) })) : [{ i: '', f: '', c: '', v: '' }],
   }));
   const [f, setF] = useState(ini);
   const [ver, setVer] = useState(false);
@@ -49,7 +49,7 @@ export function OrganicoForm({ route }: P<'OrganicoForm'>) {
   const orden = [...r].sort((a, b) => a.esferaInicio - b.esferaInicio);
   const cuarto = (n: number) => n >= 0 && n <= 15 && Number.isInteger(n * 4);
   const err =
-    !f.nombre.trim() ? 'Escribe el nombre' : !r.length ? 'Agrega al menos un rango'
+    !f.nombre.trim() ? 'Escribe el nombre' : !f.tipo ? 'Elige el tipo' : f.r.some((x) => !x.i.trim() || !x.f.trim()) ? 'Completa el inicio y fin de cada rango' : !r.length ? 'Agrega al menos un rango'
     : r.some((x) => !cuarto(x.esferaInicio) || !cuarto(x.esferaFin)) ? 'Los rangos van de 0 a 15, en pasos de 0.25'
     : r.some((x) => x.esferaFin < x.esferaInicio) ? 'El fin debe ser mayor o igual al inicio'
     : r.some((x) => x.precioVenta <= 0 || x.precioCompra < 0) ? 'Revisa los precios'
@@ -59,7 +59,7 @@ export function OrganicoForm({ route }: P<'OrganicoForm'>) {
   return (
     <Pantalla pie={<>{ver && !!err && <Txt t={13} c={C.rojo}>{err}</Txt>}<Boton titulo="Guardar" icono="content-save" onPress={guardar} cargando={ocupado} /></>}>
       <Campo label="Nombre" value={f.nombre} onChangeText={(nombre) => setF((y) => ({ ...y, nombre }))} maxLength={100} />
-      <Segmentos opciones={TIPOS} valor={f.tipo} onChange={(tipo) => setF((y) => ({ ...y, tipo }))} />
+      <Segmentos<Tipo | ''> opciones={TIPOS} valor={f.tipo} onChange={(tipo) => setF((y) => ({ ...y, tipo }))} />
       {f.r.map((x, i) => (
         <Tarjeta key={i}>
           <Fila><Txt b style={{ flex: 1 }}>Rango {i + 1}</Txt><BotonIco n="delete" etiqueta="Quitar rango" c={C.rojo} onPress={() => setF((y) => ({ ...y, r: y.r.filter((_, k) => k !== i) }))} /></Fila>
@@ -67,7 +67,7 @@ export function OrganicoForm({ route }: P<'OrganicoForm'>) {
           <Fila><Campo label="Compra (Bs)" style={{ flex: 1 }} keyboardType="decimal-pad" value={x.c} onChangeText={(v) => poner(i, { c: v })} /><Campo label="Venta (Bs)" style={{ flex: 1 }} keyboardType="decimal-pad" value={x.v} onChangeText={(v) => poner(i, { v })} /></Fila>
         </Tarjeta>
       ))}
-      <Boton tipo="borde" titulo="Agregar rango" icono="plus" onPress={() => setF((y) => ({ ...y, r: [...y.r, { i: orden.length ? String(Math.min(15, orden[orden.length - 1].esferaFin + 0.25)) : '0', f: '', c: '', v: '' }] }))} />
+      <Boton tipo="borde" titulo="Agregar rango" icono="plus" onPress={() => setF((y) => ({ ...y, r: [...y.r, { i: '', f: '', c: '', v: '' }] }))} />
     </Pantalla>
   );
 }

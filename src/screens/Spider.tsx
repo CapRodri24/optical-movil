@@ -32,7 +32,7 @@ export function Negocios() {
   const [q, setQ] = useState('');
   const [modo, setModo] = useState<Modo | null>(null);
   const [v, setV] = useState('');
-  const [f, setF] = useState({ nombre: '', ubicacion: '', pais: '+591', tel: '' });
+  const [f, setF] = useState({ nombre: '', ubicacion: '', pais: '', tel: '' });
   const [pago, setPago] = useState(pagoInicial());
   const { datos, cargando, error, cargar } = useCargar(() => spider.negocios(), []);
   const hist = useCargar(() => (modo?.m === 'pagos' ? spider.pagos(modo.t.id) : Promise.resolve([])), [modo]);
@@ -40,8 +40,8 @@ export function Negocios() {
   const pc = calcularPago(pago, monto);
   const abrir = (x: Modo) => {
     setV(x.m === 'limite' ? String(x.t.limiteUsuarios) : x.m === 'precio' ? String(x.t.montoPago) : '');
-    setPago(pagoInicial(x.t?.montoPago ?? 0));
-    setF({ nombre: '', ubicacion: '', pais: '+591', tel: '' });
+    setPago(pagoInicial());
+    setF({ nombre: '', ubicacion: '', pais: '', tel: '' });
     setModo(x);
   };
   const err = !modo ? null : modo.m === 'limite' ? (/^[1-9]\d*$/.test(v) ? null : 'Entero mayor a 0') : modo.m === 'precio' ? (numero(v) > 0 ? null : 'Monto mayor a 0')

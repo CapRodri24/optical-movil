@@ -11,7 +11,13 @@ npx expo start
 
 Abre **Expo Go** (versión compatible con SDK 58) y escanea el QR. Algunas funciones en segundo plano necesitan un build propio.
 
-> Por defecto la app se conecta a **producción** (Render). Para pruebas copia `.env.example` como `.env.local` y pon la URL de otro backend. En un teléfono físico usa la IP de tu PC, no `localhost`. Reinicia con `npx expo start --clear`.
+Copia `.env.example` como `.env` y elige el backend con `EXPO_PUBLIC_ENTORNO`:
+
+- `local`: tu PC, en el puerto 5000. La IP se detecta sola; el teléfono debe estar en la misma Wi-Fi.
+- `produccion`: Render.
+
+Tras cambiarlo reinicia con `npx expo start --clear`. La terminal muestra `Backend: ...` con la URL en uso.
+Los builds instalables usan siempre producción. El backend local usa la base que indique **su propio** `.env`.
 
 ## Generar la app
 

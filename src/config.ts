@@ -1,4 +1,14 @@
-export const API_URL = (process.env.EXPO_PUBLIC_API_URL || 'https://optical-back.onrender.com/api').replace(/\/$/, '');
+import Constants from 'expo-constants';
+import { elegirApi } from './lib/entorno';
+
+export const API_URL = elegirApi({
+  entorno: process.env.EXPO_PUBLIC_ENTORNO,
+  url: process.env.EXPO_PUBLIC_API_URL,
+  puerto: process.env.EXPO_PUBLIC_PUERTO,
+  host: Constants.expoConfig?.hostUri,
+  desarrollo: __DEV__,
+});
+if (__DEV__) console.log('Backend:', API_URL);
 export const SOCKET_URL = API_URL.replace(/\/api$/, '');
 export const TZ = 'America/La_Paz';
 

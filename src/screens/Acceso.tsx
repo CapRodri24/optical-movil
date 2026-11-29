@@ -5,7 +5,7 @@ import { Boton, BotonIco, Campo, Nota, Pantalla, Selector, Tarjeta, Txt } from '
 import { C } from '../config';
 import { useAuth } from '../context/Auth';
 import { auth } from '../lib/api';
-import { PAISES, celularOk } from '../lib/telefono';
+import { PAISES, errorCelular } from '../lib/telefono';
 import { useAccion, useSalidaSegura } from '../lib/hooks';
 import type { P } from '../navigation/rutas';
 
@@ -44,7 +44,7 @@ export function Login({ navigation }: P<'Login'>) {
   );
 }
 
-const VACIO = { nombre: '', ubicacion: '', telefono: '', carnet: '', nombres: '', apellidos: '', celular: '', usuario: '', clave: '', clave2: '', pais: '+591', paisT: '+591' };
+const VACIO = { nombre: '', ubicacion: '', telefono: '', carnet: '', nombres: '', apellidos: '', celular: '', usuario: '', clave: '', clave2: '', pais: '', paisT: '' };
 
 export function CrearTienda(_: P<'CrearTienda'>) {
   const { ocupado, ejecutar } = useAccion();
@@ -55,10 +55,10 @@ export function CrearTienda(_: P<'CrearTienda'>) {
   const set = (k: keyof typeof VACIO) => (v: string) => setF((x) => ({ ...x, [k]: v }));
   const err = {
     nombre: f.nombre.trim() ? null : 'Requerido', ubicacion: f.ubicacion.trim() ? null : 'Requerido',
-    telefono: celularOk(f.paisT, f.telefono) ? null : 'Número inválido para el país',
+    telefono: errorCelular(f.paisT, f.telefono),
     carnet: /^(?=.*\d)[A-Z0-9]{6,12}$/.test(f.carnet) ? null : 'De 6 a 12 letras y números, con al menos un número',
     nombres: f.nombres.trim() ? null : 'Requerido', apellidos: f.apellidos.trim() ? null : 'Requerido',
-    celular: celularOk(f.pais, f.celular) ? null : 'Número inválido para el país',
+    celular: errorCelular(f.pais, f.celular),
     usuario: f.usuario.length >= 3 ? null : 'Mínimo 3 caracteres',
     clave: f.clave.length >= 6 ? null : 'Mínimo 6 caracteres', clave2: f.clave === f.clave2 ? null : 'No coincide',
   };

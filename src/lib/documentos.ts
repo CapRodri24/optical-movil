@@ -1,9 +1,10 @@
 // Comprobantes en PDF: se generan en el teléfono y se comparten (WhatsApp, impresora, archivos…).
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 import { config } from './api';
-import { bs, fechaHora, soloFecha } from './formato';
+import { bs, fechaHora, mensaje, soloFecha } from './formato';
 import { addPositivo, tieneLejos } from './optica';
 import type { Entrega, Medidas, Venta } from './tipos';
 
@@ -23,7 +24,7 @@ const tablaMedidas = (m?: Medidas | null) => {
 
 async function emitir(titulo: string, tiendaId: string | undefined, tienda: string, celular: string | undefined, cuerpo: string) {
   const logo = tiendaId ? await config.logo(tiendaId).catch(() => null) : null;
-  const img = logo && /^[A-Za-z0-9+/=]+$/.test(logo) ? `<img src="data:image/${logo.startsWith('/9j') ? 'jpeg' : 'png'};base64,${logo}">` : '';
+  const img = logo && !/[^A-Za-z0-9+/=]/.test(logo) ? `<img src="data:image/${logo.startsWith('/9j') ? 'jpeg' : 'png'};base64,${logo}">` : '';
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     body{font-family:Helvetica,Arial,sans-serif;font-size:13px;color:#1F2633;padding:24px;max-width:420px;margin:auto}
     h1{font-size:18px;text-align:center;margin:6px}h2{font-size:15px;text-align:center;margin:4px}h3{font-size:13px;margin:12px 0 4px}
@@ -35,9 +36,26 @@ async function emitir(titulo: string, tiendaId: string | undefined, tienda: stri
     await Print.printAsync({ html });
     return;
   }
-  const { uri } = await Print.printToFileAsync({ html });
-  if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: titulo });
-  else await Print.printAsync({ uri });
+  // El archivo que crea expo-print puede quedar fuera de lo que expo-sharing tiene permitido
+  // leer (Expo Go en Android). Se guarda una copia propia, además con un nombre reconocible.
+  let uri: string;
+  try {
+    const pdf = await Print.printToFileAsync({ html, base64: true });
+    if (!pdf.base64 || !FileSystem.cacheDirectory) throw new Error('archivo vacío');
+    uri = `${FileSystem.cacheDirectory}${titulo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9-]+/g, '_')}.pdf`;
+    await FileSystem.writeAsStringAsync(uri, pdf.base64, { encoding: FileSystem.EncodingType.Base64 });
+  } catch (err) {
+    console.warn('No se pudo generar el PDF:', err);
+    throw new Error(`No se pudo generar el PDF: ${mensaje(err)}`);
+  }
+  try {
+    if (!(await Sharing.isAvailableAsync())) throw new Error('compartir no está disponible');
+    await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: titulo });
+  } catch (err) {
+    // Alternativa: la ventana de impresión del sistema, que también permite guardar como PDF.
+    console.warn('No se pudo compartir el PDF, se abre impresión:', err);
+    await Print.printAsync({ html });
+  }
 }
 
 export const pdfVenta = (v: Venta, tienda: string, medidas?: Medidas | null) =>

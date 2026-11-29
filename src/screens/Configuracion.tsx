@@ -6,7 +6,7 @@ import { C } from '../config';
 import { config } from '../lib/api';
 import { bs, soloFecha } from '../lib/formato';
 import { useAccion, useCargar } from '../lib/hooks';
-import { PAISES, celularOk, separar } from '../lib/telefono';
+import { PAISES, errorCelular, separar } from '../lib/telefono';
 import type { TiendaConfig } from '../lib/tipos';
 
 type Form = { modo: 'editar' | 'nueva' | 'mas'; t?: TiendaConfig; nombre: string; ubicacion: string; pais: string; tel: string; cant: string };
@@ -33,7 +33,7 @@ export function Configuracion() {
 
   const err = !f ? null
     : f.modo === 'mas' ? (Number(f.cant) >= 1 && Number.isInteger(Number(f.cant)) ? null : 'Cantidad inválida')
-    : f.modo === 'nueva' && !f.nombre.trim() ? 'Escribe el nombre' : !f.ubicacion.trim() ? 'Escribe la ubicación' : !celularOk(f.pais, f.tel) ? 'Teléfono inválido para el país' : null;
+    : f.modo === 'nueva' && !f.nombre.trim() ? 'Escribe el nombre' : !f.ubicacion.trim() ? 'Escribe la ubicación' : errorCelular(f.pais, f.tel);
   const guardar = async () => {
     if (!f || err) return;
     const ok = await ejecutar(() =>
@@ -43,7 +43,7 @@ export function Configuracion() {
     f.modo === 'editar' ? 'Tienda actualizada' : 'Solicitud enviada');
     if (ok) { setF(null); void cargar(); }
   };
-  const abrir = (modo: Form['modo'], t?: TiendaConfig) => { const [pais, tel] = separar(t?.telefono); setF({ modo, t, nombre: t?.nombre ?? '', ubicacion: t?.ubicacion ?? '', pais, tel, cant: '1' }); };
+  const abrir = (modo: Form['modo'], t?: TiendaConfig) => { const [pais, tel] = separar(t?.telefono); setF({ modo, t, nombre: t?.nombre ?? '', ubicacion: t?.ubicacion ?? '', pais, tel, cant: '' }); };
 
   return (
     <>

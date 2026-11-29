@@ -18,8 +18,8 @@ export function FormularioPago({ valor, onChange, saldo, error }: { valor: FormP
   const set = (x: Partial<FormPago>) => onChange({ ...valor, ...x });
   return (
     <View style={{ gap: 12 }}>
-      <Segmentos<Metodo> opciones={[{ v: 'Efectivo', t: 'Efectivo' }, { v: 'QR', t: 'QR' }, { v: 'Mixto', t: 'Mixto' }]} valor={valor.metodo} onChange={(metodo) => set({ metodo })} />
-      {valor.metodo === 'Mixto' ? (
+      <Segmentos<Metodo | ''> opciones={[{ v: 'Efectivo', t: 'Efectivo' }, { v: 'QR', t: 'QR' }, { v: 'Mixto', t: 'Mixto' }]} valor={valor.metodo} onChange={(metodo) => set({ metodo })} />
+      {!valor.metodo ? null : valor.metodo === 'Mixto' ? (
         <Fila>
           <Campo label="QR (Bs)" style={{ flex: 1 }} keyboardType="decimal-pad" value={valor.qr} onChangeText={(qr) => set({ qr })} />
           <Campo label="Efectivo (Bs)" style={{ flex: 1 }} keyboardType="decimal-pad" value={valor.efectivo} onChangeText={(efectivo) => set({ efectivo })} />
@@ -57,7 +57,7 @@ export function HojaCobro({ entrega, onCerrar, onCobrar, ocupado, validar }: {
   const [f, setF] = useState(pagoInicial());
   const { abierta, error: errorCaja } = useCajaAbierta(entrega?.tiendaId);
   const id = entrega?.id;
-  useEffect(() => { if (entrega) setF(pagoInicial(saldoDe(entrega))); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setF(pagoInicial()), [id]);
   if (!entrega) return null;
   const saldo = saldoDe(entrega);
   const error = validar(f, saldo);
