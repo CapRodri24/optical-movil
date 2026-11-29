@@ -1,0 +1,91 @@
+import { useState } from 'react';
+import { FormularioPago, ResumenSaldo, saldoDe, useCajaAbierta, CabeceraEntrega, VerMedidas } from '../components/negocio';
+import { Boton, Buscador, Dato, FiltroPeriodo, Fila, Hoja, HOY, Interruptor, Lista, Nota, Segmentos, Tarjeta, Txt } from '../components/ui';
+import { C } from '../config';
+import { useAuth } from '../context/Auth';
+import { entregas } from '../lib/api';
+import { pdfEntrega } from '../lib/documentos';
+import { bs, diasDesde, normalizar } from '../lib/formato';
+import { useAccion, useCargar } from '../lib/hooks';
+import { calcularPago, pagoInicial, type FormPago } from '../lib/pago';
+import { whatsapp } from '../lib/telefono';
+import type { Entrega } from '../lib/tipos';
+
+function HojaEntrega({ e, onCerrar, onListo }: { e: Entrega; onCerrar: () => void; onListo: () => void }) {
+  const { puede } = useAuth();
+  const { ocupado, ejecutar } = useAccion();
+  const saldo = saldoDe(e);
+  const [cobrar, setCobrar] = useState(false);
+  const [f, setF] = useState<FormPago>(pagoInicial(saldo));
+  const { abierta } = useCajaAbierta(e.tiendaId);
+  const { pago, error } = calcularPago(f, saldo);
+  const cobra = cobrar && saldo > 0;
+  const confirmar = async () => {
+    if (await ejecutar(() => entregas.entregar(e.id, cobra ? pago : undefined), cobra ? `Entregado y cobrado ${bs(pago.monto)}` : 'Pedido entregado')) onListo();
+  };
+  return (
+    <Hoja visible titulo="Confirmar entrega" onCerrar={onCerrar} ocupado={ocupado}
+      pie={<Boton titulo={cobra ? 'Entregar y cobrar' : 'Sí, entregar'} icono="check" cargando={ocupado} off={cobra && (!!error || !abierta)} onPress={confirmar} />}>
+      <Txt>Vas a marcar el pedido de <Txt b>{e.clientName}</Txt> como entregado. No se puede deshacer.</Txt>
+      <ResumenSaldo e={e} />
+      {saldo <= 0 ? <Nota tono="verde">El pedido ya está pagado por completo.</Nota> : puede('pagos') && (
+        <>
+          <Interruptor label="Registrar el pago ahora" valor={cobrar} onChange={setCobrar} off={!abierta} />
+          {abierta === false && <Nota tono="rojo">Caja cerrada: puedes entregar sin registrar el pago.</Nota>}
+          {cobrar && <FormularioPago valor={f} onChange={setF} saldo={saldo} error={error} />}
+        </>
+      )}
+    </Hoja>
+  );
+}
+
+export function Entregas({ route }: { route?: { params?: { buscar?: string } } }) {
+  const inicial = route?.params?.buscar ?? '';
+  const { tienda, puede } = useAuth();
+  const { ejecutar } = useAccion();
+  const [ver, setVer] = useState<'pendientes' | 'entregadas'>('pendientes');
+  const [filtro, setFiltro] = useState(inicial ? { dateFilterType: 'all' } : HOY);
+  const [q, setQ] = useState(inicial);
+  const [elegida, setElegida] = useState<Entrega | null>(null);
+  const [detalle, setDetalle] = useState<Entrega | null>(null);
+  const { datos, cargando, error, cargar } = useCargar(() => entregas.lista(tienda, filtro), [tienda, filtro], ['nueva-venta', 'venta-anulada', 'entrega-pendiente-actualizada', 'pago-pendiente-actualizado']);
+  const b = normalizar(q);
+  const lista = (datos?.[ver] ?? []).filter((e) => !b || normalizar(`${e.clientName} ${e.ventaId}`).includes(b));
+  return (
+    <>
+      <Lista datos={lista} id={(e) => e.id} cargando={cargando} error={error} onRefrescar={cargar} vacio={ver === 'pendientes' ? 'No hay entregas pendientes' : 'Sin entregas en este periodo'}
+        cabecera={
+          <>
+            <Segmentos opciones={[{ v: 'pendientes', t: `Pendientes (${datos?.pendientes.length ?? 0})` }, { v: 'entregadas', t: `Entregadas (${datos?.entregadas.length ?? 0})` }]} valor={ver} onChange={setVer} />
+            <Buscador valor={q} onChange={setQ} placeholder="Cliente o código de venta" />
+            {ver === 'entregadas' ? <FiltroPeriodo onChange={setFiltro} inicial={filtro.dateFilterType} /> : <Txt t={13} c={C.suave}>Se muestran todas las pendientes, sin importar la fecha.</Txt>}
+          </>
+        }
+        render={(e) => (
+          <Tarjeta>
+            <CabeceraEntrega e={e} dias={ver === 'pendientes' ? diasDesde(e.fechaVentaRaw) : 0} />
+            <Dato k={e.sistemaLente} v={[e.materialName, e.frameName].filter(Boolean).join(' · ')} />
+            {saldoDe(e) > 0 && <Dato k="Saldo" v={bs(saldoDe(e))} c={C.rojo} b />}
+            <Fila>
+              <Boton chico tipo="borde" titulo="Detalle" icono="eye" style={{ flex: 1 }} onPress={() => setDetalle(e)} />
+              {ver === 'pendientes' && <Boton chico titulo="Entregar" icono="package-variant-closed-check" style={{ flex: 1 }} onPress={() => setElegida(e)} />}
+            </Fila>
+          </Tarjeta>
+        )} />
+      {elegida && <HojaEntrega key={elegida.id} e={elegida} onCerrar={() => setElegida(null)} onListo={() => { setElegida(null); void cargar(); }} />}
+      {detalle && (
+        <Hoja visible titulo={detalle.clientName} onCerrar={() => setDetalle(null)}>
+          <Tarjeta>
+            <Dato k="Venta" v={detalle.ventaId} /><Dato k="Fecha" v={detalle.fechaVenta} /><Dato k="Lente" v={detalle.sistemaLente} /><Dato k="Orgánico" v={detalle.materialName} />
+            <Dato k="Montura" v={detalle.frameName || '—'} /><Dato k="Accesorios" v={[detalle.accesorios.franela, detalle.accesorios.estuche].filter(Boolean).join(', ') || 'Ninguno'} /><Dato k="Registrado por" v={detalle.registradoPor} />
+          </Tarjeta>
+          <Tarjeta><VerMedidas m={detalle.medidas} /></Tarjeta>
+          <Boton tipo="borde" titulo="Orden para laboratorio (PDF)" icono="file-pdf-box" onPress={() => void ejecutar(() => pdfEntrega(detalle))} />
+          {!!detalle.clientPhone && ver === 'pendientes' && puede('entregas') && (
+            <Boton tipo="borde" titulo="Avisar por WhatsApp" icono="whatsapp" onPress={() => whatsapp(detalle.clientPhone, `Hola ${detalle.clientName}, sus lentes del pedido ${detalle.ventaId} están listos para recoger en ${detalle.tiendaNombre}.`)} />
+          )}
+        </Hoja>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "OptiSystem",
+    "slug": "optical-movil",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "com.spiderlabs.optisystem",
+      "supportsTablet": true,
+      "infoPlist": { "ITSAppUsesNonExemptEncryption": false }
+    },
+    "android": {
+      "package": "com.spiderlabs.optisystem",
+      "allowBackup": false,
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"],
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/android-icon-foreground.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": { "favicon": "./assets/favicon.png" },
+    "plugins": [
+      "expo-secure-store",
+      "expo-background-task",
+      "expo-font",
+      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "imageWidth": 220, "backgroundColor": "#FFFFFF" }],
+      ["expo-notifications", { "icon": "./assets/notification-icon.png", "color": "#1F8A80" }],
+      ["expo-image-picker", { "photosPermission": "OptiSystem usa tus fotos para elegir el logo de la tienda.", "cameraPermission": false, "microphonePermission": false }]
+    ]
+  }
+}
