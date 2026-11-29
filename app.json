@@ -32,6 +32,7 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "./plugins/sinR8",
       "expo-secure-store",
       "expo-background-task",
       "expo-font",
