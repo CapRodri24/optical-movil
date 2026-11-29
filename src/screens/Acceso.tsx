@@ -13,8 +13,8 @@ export function Clave({ label, valor, onChange, error, onSubmit }: { label: stri
   const [ver, setVer] = useState(false);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
-      <Campo label={label} value={valor} onChangeText={onChange} error={error} secureTextEntry={!ver} autoCapitalize="none" autoCorrect={false} textContentType="password" onSubmitEditing={onSubmit} style={{ flex: 1 }} />
-      <View style={{ marginTop: 24 }}><BotonIco n={ver ? 'eye-off' : 'eye'} etiqueta={ver ? 'Ocultar contraseña' : 'Mostrar contraseña'} onPress={() => setVer(!ver)} /></View>
+      <Campo label={label} value={valor} onChangeText={onChange} error={error} secureTextEntry={!ver} autoCapitalize="none" autoCorrect={false} textContentType="password" onSubmitEditing={onSubmit} style={{ flex: 1 }}
+        derecha={<BotonIco n={ver ? 'eye-off' : 'eye'} etiqueta={ver ? 'Ocultar contraseña' : 'Mostrar contraseña'} onPress={() => setVer(!ver)} />} />
     </View>
   );
 }

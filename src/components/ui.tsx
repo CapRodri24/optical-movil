@@ -66,12 +66,15 @@ export const Chip = ({ texto, tono = 'gris' }: { texto: string; tono?: Tono }) =
 );
 export const tonoPago = (e: string): Tono => (e === 'Completo' ? 'verde' : e === 'Parcial' ? 'ambar' : 'rojo');
 
-export function Campo({ label, error, style, ...p }: TextInputProps & { label: string; error?: string | null; style?: object }) {
+export function Campo({ label, error, style, derecha, ...p }: TextInputProps & { label: string; error?: string | null; style?: object; derecha?: ReactNode }) {
   return (
     <View style={[{ gap: 5 }, style]}>
       <Txt t={14} b>{label}</Txt>
+      <View>
       <TextInput accessibilityLabel={label} placeholderTextColor="#8893A1" {...p}
-        style={[s.input, p.multiline && { minHeight: 80, textAlignVertical: 'top' }, !!error && { borderColor: C.rojo }, p.editable === false && { backgroundColor: '#EEF1F4' }]} />
+        style={[s.input, p.multiline && { minHeight: 80, textAlignVertical: 'top' }, !!error && { borderColor: C.rojo }, p.editable === false && { backgroundColor: '#EEF1F4' }, !!derecha && { paddingRight: 52 }]} />
+        {!!derecha && <View pointerEvents="box-none" style={{ position: 'absolute', right: 2, top: 0, bottom: 0, justifyContent: 'center' }}>{derecha}</View>}
+      </View>
       {!!error && <Txt t={13} c={C.rojo}>{error}</Txt>}
     </View>
   );
