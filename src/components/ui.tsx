@@ -1,5 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
+import { useContext, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet,
   Switch, Text, TextInput, View, type TextInputProps,
@@ -98,7 +99,9 @@ export function Segmentos<V extends string>({ opciones, valor, onChange }: { opc
 
 /** Pantalla con scroll, teclado y deslizar para refrescar. */
 export function Pantalla({ children, refrescando, onRefrescar, pie }: { children: ReactNode; refrescando?: boolean; onRefrescar?: () => void; pie?: ReactNode }) {
-  const { bottom } = useSafeAreaInsets();
+  const insets = useSafeAreaInsets();
+  // Dentro de una pestaña, la barra inferior ya cubre ese margen.
+  const bottom = useContext(BottomTabBarHeightContext) === undefined ? insets.bottom : 0;
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.fondo }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 96 : 0}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 24 + (pie ? 0 : bottom) }}

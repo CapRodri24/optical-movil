@@ -32,7 +32,7 @@ npx eas-cli build --profile production --platform all
 
 ## Botón atrás
 
-- Android: vuelve a la pantalla anterior; desde otra pestaña va a la primera; en la primera pide pulsar dos veces para salir.
+- Android: vuelve a la pantalla anterior; desde otra pestaña va al inicio; en el inicio pide pulsar dos veces para salir. La casita de la cabecera lleva al inicio desde cualquier pantalla.
 - iOS: gesto desde el borde y flecha de la cabecera.
 - Las hojas inferiores se cierran con atrás, salvo mientras guardan.
 - Los formularios con cambios preguntan antes de salir.

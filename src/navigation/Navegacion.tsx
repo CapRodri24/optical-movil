@@ -3,9 +3,9 @@ import { DefaultTheme, NavigationContainer, useFocusEffect } from '@react-naviga
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
-import { BackHandler, Platform, Pressable } from 'react-native';
+import { BackHandler, Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Cargando, Hoja, Ico, Txt, type Icono } from '../components/ui';
+import { BotonIco, Cargando, Hoja, Ico, Txt, type Icono } from '../components/ui';
 import { C } from '../config';
 import { useAuth } from '../context/Auth';
 import { useToast } from '../context/Toast';
@@ -27,10 +27,14 @@ import { Pagos } from '../screens/Pagos';
 import { Reportes } from '../screens/Reportes';
 import { Negocios, ResumenSpider, Solicitudes } from '../screens/Spider';
 import { PermisosUsuario, UsuarioForm, Usuarios } from '../screens/Usuarios';
-import { DESTINOS, navRef, type Rutas } from './rutas';
+import { DESTINOS, inicio, irInicio, navRef, type Rutas } from './rutas';
 
 const Stack = createNativeStackNavigator<Rutas>();
 const Tab = createBottomTabNavigator();
+
+const BotonInicio = ({ margen = 0 }: { margen?: number }) => (
+  <View style={{ marginLeft: margen }}><BotonIco n="home-variant" etiqueta="Ir al inicio" onPress={irInicio} /></View>
+);
 
 function TiendaActual() {
   const { tienda, setTienda, tiendaNombre, usuario, puedeCambiarTienda } = useAuth();
@@ -57,11 +61,13 @@ function TiendaActual() {
 
 type DefTab = { n: string; t: string; i: Icono; c: ComponentType<any>; p?: Permiso };
 const TABS: DefTab[] = [
-  { n: 'TabInicio', t: 'Inicio', i: 'home-variant', c: Inicio, p: 'dashboard' },
+  { n: 'TabVenta', t: 'Nueva venta', i: 'cart-plus', c: NuevaVenta, p: 'ventas' },
   { n: 'TabEntregas', t: 'Entregas', i: 'package-variant-closed', c: Entregas, p: 'entregas' },
   { n: 'TabPagos', t: 'Pagos', i: 'cash-multiple', c: Pagos, p: 'pagos' },
   { n: 'TabClientes', t: 'Clientes', i: 'account-group', c: Clientes, p: 'clientes' },
 ];
+// Se abre desde la casita de la cabecera: no ocupa sitio en la barra.
+const INICIO: DefTab = { n: 'TabInicio', t: 'Inicio', i: 'home-variant', c: Inicio, p: 'dashboard' };
 const MAS: DefTab = { n: 'TabMas', t: 'Más', i: 'menu', c: Mas };
 
 function Tabs() {
@@ -70,13 +76,14 @@ function Tabs() {
   const { bottom } = useSafeAreaInsets();
   const ultimo = useRef(0);
 
-  // Android: atrás en otra pestaña vuelve a la primera; en la primera, dos toques para salir.
+  // Android: atrás en otra pestaña vuelve al inicio; en el inicio, dos toques para salir.
   useFocusEffect(useCallback(() => {
     if (Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       const raiz = navRef.getRootState();
       const tabs = raiz?.routes[raiz.index]?.state;
-      if (tabs?.index) return false;
+      const actual = tabs?.routes[tabs.index ?? 0]?.name;
+      if (actual && actual !== inicio.tab) return false;
       if (Date.now() - ultimo.current < 2000) {
         BackHandler.exitApp();
         return true;
@@ -93,12 +100,14 @@ function Tabs() {
       ? [{ n: 'TabResumen', t: 'Resumen', i: 'chart-box', c: ResumenSpider }, { n: 'TabNegocios', t: 'Negocios', i: 'store', c: Negocios }, { n: 'TabSolicitudes', t: 'Solicitudes', i: 'inbox', c: Solicitudes }, MAS]
       : usuario?.rol === 'Medidor'
         ? [{ n: 'TabMedidas', t: 'Medidas', i: 'ruler', c: Medidas }, MAS]
-        : [...TABS.filter((x) => !x.p || usuario?.permisos.includes(x.p)), MAS];
+        : [...TABS, MAS, INICIO].filter((x) => !x.p || usuario?.permisos.includes(x.p));
+  const llegada = lista.some((x) => x.n === INICIO.n) ? INICIO.n : lista[0].n;
+  inicio.tab = llegada;
 
   return (
-    <Tab.Navigator backBehavior="firstRoute" screenOptions={{ headerRight: () => <TiendaActual />, headerTitleAlign: 'left', tabBarActiveTintColor: C.primario, tabBarInactiveTintColor: C.suave, tabBarHideOnKeyboard: true, tabBarStyle: { height: 60 + bottom, paddingTop: 4 } }}>
+    <Tab.Navigator initialRouteName={llegada} backBehavior="initialRoute" screenOptions={{ headerLeft: () => <BotonInicio margen={6} />, tabBarLabelStyle: { fontSize: 11 }, headerRight: () => <TiendaActual />, headerTitleAlign: 'left', tabBarActiveTintColor: C.primario, tabBarInactiveTintColor: C.suave, tabBarHideOnKeyboard: true, tabBarStyle: { height: 60 + bottom, paddingTop: 4 } }}>
       {lista.map((x) => (
-        <Tab.Screen key={x.n} name={x.n} component={x.c} options={{ title: x.t, tabBarIcon: ({ color, size }) => <Ico n={x.i} c={String(color)} t={size} /> }} />
+        <Tab.Screen key={x.n} name={x.n} component={x.c} options={{ title: x.t, ...(x.n === INICIO.n ? { tabBarItemStyle: { display: 'none' } as const } : {}), tabBarIcon: ({ color, size }) => <Ico n={x.i} c={String(color)} t={size} /> }} />
       ))}
     </Tab.Navigator>
   );
@@ -107,7 +116,7 @@ function Tabs() {
 // [ruta, título, componente, permiso, muestra tienda]
 const PANTALLAS: [keyof Rutas, string, ComponentType<any>, Permiso?, boolean?][] = [
   ['Entregas', 'Entregas', Entregas, 'entregas', true], ['Pagos', 'Pagos', Pagos, 'pagos', true], ['Historial', 'Historial de ventas', Historial, 'historial', true],
-  ['VentaDetalle', 'Detalle de venta', VentaDetalle, 'historial'], ['NuevaVenta', 'Nueva venta', NuevaVenta, 'ventas'], ['Caja', 'Caja', Caja, 'caja', true],
+  ['VentaDetalle', 'Detalle de venta', VentaDetalle, 'historial'], ['Caja', 'Caja', Caja, 'caja', true],
   ['Materiales', 'Productos', Materiales, 'materiales', true], ['MaterialForm', 'Producto', MaterialForm, 'materiales'], ['Stock', 'Stock', Stock, 'materiales'],
   ['Organicos', 'Orgánicos', Organicos, 'organicos'], ['OrganicoForm', 'Orgánico', OrganicoForm, 'organicos'],
   ['Usuarios', 'Usuarios', Usuarios, 'usuarios', true], ['UsuarioForm', 'Usuario', UsuarioForm, 'usuarios'], ['PermisosUsuario', 'Permisos', PermisosUsuario, 'usuarios'],
@@ -148,10 +157,11 @@ export function Navegacion() {
 
   if (cargando) return <Cargando />;
   const puede = (p?: Permiso) => !p || !!usuario?.permisos.includes(p);
-  const tienda = () => <TiendaActual />;
+  const casa = () => <BotonInicio />;
+  const tienda = () => <View style={{ flexDirection: 'row', alignItems: 'center' }}><TiendaActual /><BotonInicio /></View>;
   return (
     <NavigationContainer ref={navRef} onReady={() => setLista(true)} theme={{ ...DefaultTheme, colors: { ...DefaultTheme.colors, primary: C.primario, background: C.fondo, card: C.tarjeta, text: C.texto, border: C.borde } }}>
-      <Stack.Navigator key={usuario?.id ?? 'anonimo'} screenOptions={{ headerBackButtonDisplayMode: 'minimal', headerTintColor: C.primario, headerTitleStyle: { color: C.texto }, gestureEnabled: true }}>
+      <Stack.Navigator key={usuario?.id ?? 'anonimo'} screenOptions={{ headerBackButtonDisplayMode: 'minimal', headerRight: usuario ? casa : undefined, headerTintColor: C.primario, headerTitleStyle: { color: C.texto }, gestureEnabled: true }}>
         {!usuario ? (
           <>
             <Stack.Screen name="Login" component={Login} options={{ headerShown: false }} />
@@ -167,7 +177,7 @@ export function Navegacion() {
             ) : (
               <>
                 {PANTALLAS.filter(([, , , p]) => puede(p)).map(([n, t, c, , st]) => (
-                  <Stack.Screen key={n} name={n} component={c} options={{ title: t, headerRight: st ? tienda : undefined }} />
+                  <Stack.Screen key={n} name={n} component={c} options={{ title: t, headerRight: st ? tienda : casa }} />
                 ))}
                 {(puede('medidas') || puede('clientes') || puede('ventas')) && (
                   <>

@@ -5,7 +5,7 @@ import { useAuth } from '../context/Auth';
 import { entregas, inicio, pagos } from '../lib/api';
 import { bs, soloFecha } from '../lib/formato';
 import { useCargar } from '../lib/hooks';
-import { navRef, type Rutas } from '../navigation/rutas';
+import { irTab, navRef, type Rutas } from '../navigation/rutas';
 
 export function Inicio() {
   const { usuario, tienda, puede } = useAuth();
@@ -35,7 +35,7 @@ export function Inicio() {
     <Pantalla refrescando={cargando && !!datos} onRefrescar={cargar}>
       <Txt t={22} b>Hola, {usuario?.nombre}</Txt>
       {porVencer.map((t) => <Nota key={t.id} tono={new Date(t.fechaPago!).getTime() < Date.now() ? 'rojo' : 'ambar'}>Pago del sistema de {t.nombre}: {soloFecha(t.fechaPago)}</Nota>)}
-      {puede('ventas') && <Boton titulo="Nueva venta" icono="cart-plus" onPress={() => ir('NuevaVenta')} />}
+      {puede('ventas') && <Boton titulo="Nueva venta" icono="cart-plus" onPress={() => irTab('TabVenta')} />}
       {!!error && <ErrorCaja texto={error} onReintentar={cargar} />}
       {!datos && cargando && <Cargando />}
       {datos && (

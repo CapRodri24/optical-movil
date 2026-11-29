@@ -28,6 +28,10 @@ const tieneDato = (o: Ojo) => !!(o.esfera || o.cilindro || o.eje);
 export const tieneLejos = (m: Medidas) => tieneDato(m.lejosDerecho) || tieneDato(m.lejosIzquierdo);
 export const tieneCerca = (m: Medidas) => addPositivo(m.add) && (tieneDato(m.cercaDerecho) || tieneDato(m.cercaIzquierdo));
 
+/** Bifocal y multifocal combinan ambas distancias: exigen lejos y cerca. */
+export const tipoDisponible = (t: TipoLente, m: Medidas) =>
+  t === 'Lejos' ? tieneLejos(m) : t === 'Cerca' ? tieneCerca(m) : tieneLejos(m) && tieneCerca(m);
+
 const ojoCompleto = (o: Ojo) =>
   !!o.esfera && !isNaN(parseFloat(o.esfera)) && (!o.cilindro || num(o.cilindro) === 0 || !!o.eje);
 export const medidasValidas = (m: Medidas) =>

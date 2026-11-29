@@ -7,11 +7,11 @@ import { useToast } from '../context/Toast';
 import { medidas as apiMedidas, venta as api } from '../lib/api';
 import { pdfVenta } from '../lib/documentos';
 import { bs, centavos, mensaje, numero } from '../lib/formato';
-import { useAccion, useSalidaSegura } from '../lib/hooks';
-import { grado, medidasVacias, medidasValidas, normalizarMedidas, tieneCerca, tieneLejos, tipoOrganico, valorAdd } from '../lib/optica';
+import { useAccion } from '../lib/hooks';
+import { grado, medidasVacias, medidasValidas, normalizarMedidas, tieneCerca, tieneLejos, tipoDisponible, tipoOrganico, valorAdd } from '../lib/optica';
 import { calcularPago, pagoInicial } from '../lib/pago';
 import type { Articulo, Cliente, Medidas, TipoLente, Venta } from '../lib/tipos';
-import type { P } from '../navigation/rutas';
+import { irInicio } from '../navigation/rutas';
 
 interface Lente { id: string; tipo: TipoLente; organico?: Articulo; montura?: Articulo; franela?: Articulo; estuche?: Articulo }
 interface Prod { id: number; nombre: string; precio: number; cantidad: number; stock: number | null }
@@ -23,7 +23,13 @@ const RANURAS: { k: Ranura; t: string; tipo?: string }[] = [
 const precio = (l: Lente) => (l.organico?.precio ?? 0) * 2 + (l.montura?.precio ?? 0);
 let secuencia = 0;
 
-export function NuevaVenta({ navigation }: P<'NuevaVenta'>) {
+/** Es una pestaña: se conserva el borrador al cambiar a otra y se limpia al terminar. */
+export function NuevaVenta({ navigation }: { navigation: any }) {
+  const [n, setN] = useState(0);
+  return <Formulario key={n} navigation={navigation} onNueva={() => setN((x) => x + 1)} />;
+}
+
+function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => void }) {
   const { usuario, tienda, tiendaNombre, puedeCambiarTienda, negocioId, puede } = useAuth();
   const toast = useToast();
   const { ocupado, ejecutar } = useAccion();
@@ -40,7 +46,6 @@ export function NuevaVenta({ navigation }: P<'NuevaVenta'>) {
   const [pago, setPago] = useState(pagoInicial());
   const [elegir, setElegir] = useState<null | 'cliente' | 'medida' | 'tipo' | 'producto' | { id: string; r: Ranura }>(null);
   const [hecha, setHecha] = useState<{ venta: Venta; medidas: Medidas; tienda: string } | null>(null);
-  const salir = useSalidaSegura(!hecha && (!!cliente || lentes.length > 0 || prods.length > 0));
   const { abierta, error: errorCaja } = useCajaAbierta(tienda);
   const turno = useRef(0);
 
@@ -51,6 +56,8 @@ export function NuevaVenta({ navigation }: P<'NuevaVenta'>) {
     tiendaPrevia.current = tienda;
     setLentes((l) => l.map(({ id, tipo, organico }) => ({ id, tipo, organico })));
     setProds([]);
+    if (lentes.length || prods.length) toast('Cambió la tienda: vuelve a elegir montura, accesorios y productos', 'error');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tienda]);
 
   const ponerMedidas = (n: Medidas, tocada = true) => {
@@ -58,7 +65,7 @@ export function NuevaVenta({ navigation }: P<'NuevaVenta'>) {
     if (tocada) setTocadas(true);
     // El precio del orgánico depende del grado: si cambia, hay que volver a elegirlo.
     setLentes((l) => l
-      .filter((x) => (x.tipo === 'Cerca' ? tieneCerca(n) : tieneLejos(n)))
+      .filter((x) => tipoDisponible(x.tipo, n))
       .map((x) => (x.organico && grado(x.tipo, n) !== grado(x.tipo, m) ? { ...x, organico: undefined } : x)));
   };
   const cerrarMedidas = () => { if (tocadas) ponerMedidas(normalizarMedidas(m)); setEditando(false); };
@@ -89,6 +96,7 @@ export function NuevaVenta({ navigation }: P<'NuevaVenta'>) {
     : !lentes.length && !prods.length ? 'Agrega al menos un lente o producto'
     : lentes.length && !cliente ? 'Elige el cliente'
     : lentes.length && !medidasValidas(m) ? 'Completa las medidas: esfera, y eje si hay cilindro'
+    : lentes.some((l) => !tipoDisponible(l.tipo, m)) ? 'Hay lentes que requieren medidas de cerca'
     : lentes.some((l) => !l.organico) ? 'Elige el orgánico de cada lente'
     : desc < 0 || centavos(desc) > centavos(subtotal) ? 'El descuento no puede superar el subtotal'
     : desc > 0 && !motivo.trim() ? 'Escribe el motivo del descuento'
@@ -143,14 +151,15 @@ export function NuevaVenta({ navigation }: P<'NuevaVenta'>) {
       <Nota tono="verde">Venta {hecha.venta.codigoVenta} registrada en {hecha.tienda}.</Nota>
       <Tarjeta><Dato k="Cliente" v={hecha.venta.clientName} /><Dato k="Total" v={bs(hecha.venta.total)} b /><Dato k="Pagado" v={bs(hecha.venta.pagoEfectivo + hecha.venta.pagoQR)} /><Dato k="Saldo" v={bs(hecha.venta.total - hecha.venta.pagoEfectivo - hecha.venta.pagoQR)} /></Tarjeta>
       <Boton titulo="Compartir comprobante (PDF)" icono="file-pdf-box" onPress={() => void ejecutar(() => pdfVenta(hecha.venta, hecha.tienda, hecha.venta.lentes.length ? hecha.medidas : null))} cargando={ocupado} />
-      <Boton tipo="borde" titulo="Otra venta" icono="cart-plus" onPress={() => navigation.replace('NuevaVenta')} />
-      <Boton tipo="borde" titulo="Terminar" onPress={salir} />
+      <Boton tipo="borde" titulo="Otra venta" icono="cart-plus" onPress={onNueva} />
+      <Boton tipo="borde" titulo="Terminar" onPress={() => { onNueva(); irInicio(); }} />
     </Pantalla>
   );
 
   return (
     <>
       <Pantalla pie={<><Dato k="Total" v={bs(total)} b />{!!error && <Txt t={13} c={C.rojo}>{error}</Txt>}<Boton titulo="Registrar venta" icono="check" onPress={guardar} off={!!error} cargando={ocupado} /></>}>
+        {(!!cliente || prods.length > 0) && <Boton chico tipo="borde" titulo="Vaciar venta" icono="delete-sweep" off={ocupado} onPress={async () => { if (await confirmar('Vaciar venta', 'Se perderá lo que llevas cargado.', 'Vaciar', true)) onNueva(); }} />}
         {puedeCambiarTienda && <TiendaRequerida />}
         {abierta === false && <Nota tono="rojo">La caja está cerrada. {puede('caja') ? 'Ábrela para vender.' : 'Pide que la abran.'}</Nota>}
         {(abierta === false || !!errorCaja) && puede('caja') && <Boton tipo="borde" titulo="Ir a Caja" icono="cash-register" onPress={() => navigation.navigate('Caja')} />}
@@ -184,7 +193,7 @@ export function NuevaVenta({ navigation }: P<'NuevaVenta'>) {
               </Tarjeta>
             ))}
             <Boton tipo="borde" titulo="Agregar lente" icono="glasses" off={!tieneLejos(m) && !tieneCerca(m)} onPress={() => setElegir('tipo')} />
-            {!tieneLejos(m) && <Txt t={13} c={C.suave}>Registra las medidas para agregar lentes.</Txt>}
+            {!tieneLejos(m) ? <Txt t={13} c={C.suave}>Registra las medidas para agregar lentes.</Txt> : !tieneCerca(m) && <Txt t={13} c={C.suave}>Sin medidas de cerca solo puedes agregar Lejos. Agrega el ADD para Cerca, Bifocal o Multifocal.</Txt>}
           </>
         )}
 
@@ -220,7 +229,7 @@ export function NuevaVenta({ navigation }: P<'NuevaVenta'>) {
         setNota(g.nota || ''); setMedidaId(g.id); setTocadas(false); setElegir(null);
       }} />
       <Hoja visible={elegir === 'tipo'} titulo="Tipo de lente" onCerrar={() => setElegir(null)}>
-        <Segmentos<TipoLente | ''> valor="" opciones={(['Lejos', 'Cerca', 'Bifocal', 'Multifocal'] as TipoLente[]).filter((t) => (t === 'Cerca' ? tieneCerca(m) : tieneLejos(m))).map((t) => ({ v: t, t }))}
+        <Segmentos<TipoLente | ''> valor="" opciones={(['Lejos', 'Cerca', 'Bifocal', 'Multifocal'] as TipoLente[]).filter((t) => tipoDisponible(t, m)).map((t) => ({ v: t, t }))}
           onChange={(t) => { if (t) setLentes((l) => [...l, { id: String(++secuencia), tipo: t }]); setElegir(null); }} />
       </Hoja>
       <ElegirArticulo titulo={elegir === 'producto' ? 'Agregar producto' : null} buscar={(q) => api.productos(q, negocioId, tienda)} onCerrar={() => setElegir(null)} onElegir={agregar} />

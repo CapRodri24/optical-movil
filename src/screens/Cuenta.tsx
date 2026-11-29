@@ -12,7 +12,7 @@ import { navRef, type Rutas } from '../navigation/rutas';
 import { Clave as CampoClave } from './Acceso';
 
 const MENU: [keyof Rutas, Permiso, Icono][] = [
-  ['NuevaVenta', 'ventas', 'cart-plus'], ['Historial', 'historial', 'history'], ['Caja', 'caja', 'cash-register'], ['Medidas', 'medidas', 'ruler'], ['Materiales', 'materiales', 'glasses'],
+  ['Historial', 'historial', 'history'], ['Caja', 'caja', 'cash-register'], ['Medidas', 'medidas', 'ruler'], ['Materiales', 'materiales', 'glasses'],
   ['Organicos', 'organicos', 'circle-double'], ['Usuarios', 'usuarios', 'account-cog'], ['Reportes', 'reportes', 'chart-bar'], ['Configuracion', 'configuracion', 'cog'],
 ];
 
