@@ -242,7 +242,7 @@ const PERIODOS = [
   { v: 'lastMonth', t: 'Mes pasado' }, { v: 'specific', t: 'Un día' }, { v: 'range', t: 'Rango' }, { v: 'all', t: 'Todo' },
 ];
 /** Solo emite filtros completos: un rango a medias no dispara consultas. */
-export function FiltroPeriodo({ onChange, permitidos, inicial = 'today' }: { onChange: (f: FiltroFecha) => void; permitidos?: string[]; inicial?: string }) {
+export function FiltroPeriodo({ onChange, permitidos, inicial = 'today', compacto }: { onChange: (f: FiltroFecha) => void; permitidos?: string[]; inicial?: string; compacto?: boolean }) {
   const [f, setF] = useState<FiltroFecha>({ dateFilterType: inicial });
   const poner = (n: FiltroFecha) => {
     setF(n);
@@ -252,7 +252,9 @@ export function FiltroPeriodo({ onChange, permitidos, inicial = 'today' }: { onC
   };
   return (
     <View style={{ gap: 8 }}>
-      <Segmentos opciones={PERIODOS.filter((p) => !permitidos || permitidos.includes(p.v))} valor={f.dateFilterType} onChange={(v) => poner({ dateFilterType: v })} />
+      {compacto
+        ? <Selector label="Periodo" valor={f.dateFilterType} opciones={PERIODOS.filter((p) => !permitidos || permitidos.includes(p.v))} onChange={(v) => poner({ dateFilterType: v })} />
+        : <Segmentos opciones={PERIODOS.filter((p) => !permitidos || permitidos.includes(p.v))} valor={f.dateFilterType} onChange={(v) => poner({ dateFilterType: v })} />}
       {f.dateFilterType === 'specific' && <Fecha label="Día" valor={f.specificDate ?? ''} onChange={(v) => poner({ ...f, specificDate: v })} />}
       {f.dateFilterType === 'range' && (
         <>

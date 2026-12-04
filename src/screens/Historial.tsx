@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Boton, Buscador, Chip, confirmar, Dato, Fila, FiltroPeriodo, HOY, Lista, Pantalla, Segmentos, Tarjeta, Txt } from '../components/ui';
+import { View } from 'react-native';
+import { Boton, Buscador, Chip, confirmar, Dato, Fila, FiltroPeriodo, HOY, Lista, Pantalla, Selector, Tarjeta, Txt } from '../components/ui';
 import { C } from '../config';
 import { useAuth } from '../context/Auth';
 import { historial } from '../lib/api';
@@ -10,6 +11,7 @@ import type { Venta } from '../lib/tipos';
 import { navRef, type P } from '../navigation/rutas';
 
 const pagado = (v: Venta) => v.pagoEfectivo + v.pagoQR;
+const METODOS = [{ v: 'all', t: 'Todos' }, { v: 'Efectivo', t: 'Efectivo' }, { v: 'QR', t: 'QR' }, { v: 'Mixto', t: 'Mixto' }];
 
 export function Historial({ route }: P<'Historial'>) {
   const inicial = route.params?.buscar ?? '';
@@ -26,10 +28,15 @@ export function Historial({ route }: P<'Historial'>) {
     <Lista datos={l} id={(v) => v.id} cargando={cargando} error={error} onRefrescar={cargar} vacio="Sin ventas con estos filtros"
       cabecera={
         <>
-          <FiltroPeriodo onChange={setFiltro} inicial={filtro.dateFilterType} />
-          <Segmentos opciones={[{ v: 'all', t: 'Todos' }, { v: 'Efectivo', t: 'Efectivo' }, { v: 'QR', t: 'QR' }, { v: 'Mixto', t: 'Mixto' }]} valor={metodo} onChange={setMetodo} />
-          <Buscador valor={q} onChange={setQ} placeholder="Cliente o código" />
-          <Tarjeta><Dato k="Cobros" v={l.length} /><Dato k="Efectivo" v={bs(l.reduce((s, v) => s + v.pagoEfectivo, 0))} /><Dato k="QR" v={bs(l.reduce((s, v) => s + v.pagoQR, 0))} /><Dato k="Total cobrado" v={bs(l.reduce((s, v) => s + pagado(v), 0))} b /></Tarjeta>
+          <Buscador valor={q} onChange={setQ} placeholder="Buscar cliente, código o vendedor" />
+          <Fila style={{ alignItems: 'flex-start' }}>
+            <View style={{ flex: 1 }}><FiltroPeriodo compacto onChange={setFiltro} inicial={filtro.dateFilterType} /></View>
+            <View style={{ flex: 1 }}><Selector label="Pago" valor={metodo} opciones={METODOS} onChange={(v) => setMetodo(v as typeof metodo)} /></View>
+          </Fila>
+          <Tarjeta style={{ backgroundColor: C.primarioSuave, borderColor: C.primarioSuave }}>
+            <Fila style={{ justifyContent: 'space-between' }}><Txt b>{l.length} {l.length === 1 ? 'cobro' : 'cobros'}</Txt><Txt b t={18} c={C.primarioOscuro}>{bs(l.reduce((s, v) => s + pagado(v), 0))}</Txt></Fila>
+            <Txt t={13} c={C.suave}>Efectivo {bs(l.reduce((s, v) => s + v.pagoEfectivo, 0))} · QR {bs(l.reduce((s, v) => s + v.pagoQR, 0))}</Txt>
+          </Tarjeta>
         </>
       }
       render={(v) => (

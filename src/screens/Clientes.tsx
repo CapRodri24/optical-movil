@@ -143,9 +143,13 @@ export function ClienteForm({ route }: P<'ClienteForm'>) {
   const { negocioId } = useAuth();
   const { ocupado, ejecutar } = useAccion();
   const [pais0, cel0] = separar(c?.celular);
-  const [ini] = useState({ nombre: c?.nombre ?? '', apellidos: c?.apellidos ?? '', carnet: c?.carnet ?? '', pais: pais0, celular: cel0, nac: c?.fecha_nacimiento?.slice(0, 10) ?? '', tipo: c?.tipo_cliente_id ? String(c.tipo_cliente_id) : '', zona: c?.zona_cliente_id ? String(c.zona_cliente_id) : '' });
+  // Clientes nuevos: Bolivia por defecto.
+  const paisIni = pais0 || (c ? '' : '+591');
+  const [ini] = useState({ nombre: c?.nombre ?? '', apellidos: c?.apellidos ?? '', carnet: c?.carnet ?? '', pais: paisIni, celular: cel0, nac: c?.fecha_nacimiento?.slice(0, 10) ?? '', tipo: c?.tipo_cliente_id ? String(c.tipo_cliente_id) : '', zona: c?.zona_cliente_id ? String(c.zona_cliente_id) : '' });
   const [f, setF] = useState(ini);
   const [ver, setVer] = useState(false);
+  // Datos opcionales plegados, salvo que el cliente ya tenga alguno.
+  const [mas, setMas] = useState(!!(c?.fecha_nacimiento || c?.tipo_cliente_id || c?.zona_cliente_id));
   const [revisando, setRevisando] = useState(false);
   const [parecidos, setParecidos] = useState<{ d: DatosCliente; lista: ClienteSimilar[] } | null>(null);
   const salir = useSalidaSegura(JSON.stringify(f) !== JSON.stringify(ini));
@@ -194,10 +198,19 @@ export function ClienteForm({ route }: P<'ClienteForm'>) {
       <Campo label="Carnet" value={f.carnet} onChangeText={(v) => set('carnet')(v.toUpperCase().replace(/[^A-Z0-9]/g, ''))} autoCapitalize="characters" maxLength={12} error={ver ? err.carnet : null} />
       <Selector label="País" valor={f.pais} opciones={PAISES} onChange={set('pais')} />
       <Campo label="Celular" value={f.celular} onChangeText={(v) => set('celular')(v.replace(/\D/g, ''))} keyboardType="phone-pad" error={ver ? err.celular : null} />
-      <Fecha label="Fecha de nacimiento" valor={f.nac} onChange={set('nac')} nacimiento />
-      {!!cat.error && <ErrorCaja texto={cat.error} onReintentar={cat.cargar} />}
-      <Selector label="Tipo de cliente" valor={f.tipo} opciones={op(cat.datos?.t)} onChange={set('tipo')} off={!cat.datos} />
-      <Selector label="Zona" valor={f.zona} opciones={op(cat.datos?.z)} onChange={set('zona')} off={!cat.datos} />
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: mas }} onPress={() => setMas(!mas)}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}>
+        <Ico n={mas ? 'chevron-up' : 'chevron-down'} c={C.primario} /><Txt b c={C.primario}>{mas ? 'Ocultar datos opcionales' : 'Más datos (opcional)'}</Txt>
+        {!mas && <Txt t={13} c={C.suave}>nacimiento, tipo, zona</Txt>}
+      </Pressable>
+      {mas && (
+        <>
+          <Fecha label="Fecha de nacimiento" valor={f.nac} onChange={set('nac')} nacimiento />
+          {!!cat.error && <ErrorCaja texto={cat.error} onReintentar={cat.cargar} />}
+          <Selector label="Tipo de cliente" valor={f.tipo} opciones={op(cat.datos?.t)} onChange={set('tipo')} off={!cat.datos} />
+          <Selector label="Zona" valor={f.zona} opciones={op(cat.datos?.z)} onChange={set('zona')} off={!cat.datos} />
+        </>
+      )}
     </Pantalla>
   );
 }
