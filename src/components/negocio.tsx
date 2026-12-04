@@ -114,7 +114,7 @@ export function ElegirCliente({ visible, onCerrar, onElegir, onNuevo }: { visibl
 }
 
 /** Busca en el servidor montura, franela, estuche, orgánico o producto. */
-export function ElegirArticulo({ titulo, buscar, onCerrar, onElegir }: { titulo: string | null; buscar: (q: string) => Promise<Articulo[]>; onCerrar: () => void; onElegir: (a: Articulo) => void }) {
+export function ElegirArticulo({ titulo, buscar, onCerrar, onElegir, vacio = 'Sin resultados' }: { titulo: string | null; buscar: (q: string) => Promise<Articulo[]>; onCerrar: () => void; onElegir: (a: Articulo) => void; vacio?: string }) {
   const [q, setQ] = useState('');
   const term = useRetraso(q);
   const [r, setR] = useState<{ l: Articulo[]; cargando: boolean; error?: string }>({ l: [], cargando: false });
@@ -141,7 +141,7 @@ export function ElegirArticulo({ titulo, buscar, onCerrar, onElegir }: { titulo:
           </Tarjeta>
         );
       })}
-      {!r.cargando && !r.error && r.l.length === 0 && <Vacio texto="Sin resultados" />}
+      {!r.cargando && !r.error && r.l.length === 0 && <Vacio texto={q.trim() ? 'Sin resultados' : vacio} />}
     </Hoja>
   );
 }

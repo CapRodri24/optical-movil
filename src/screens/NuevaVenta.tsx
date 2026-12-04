@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable } from 'react-native';
 import { EditorMedidas, ElegirArticulo, ElegirCliente, ElegirMedida, FormularioPago, nombreDe, organicoArticulo, useCajaAbierta, VerMedidas } from '../components/negocio';
 import { Boton, BotonIco, Campo, confirmar, Dato, Fila, Hoja, Ico, Nota, Pantalla, Segmentos, Tarjeta, Txt } from '../components/ui';
@@ -8,11 +9,11 @@ import { useToast } from '../context/Toast';
 import { medidas as apiMedidas, venta as api } from '../lib/api';
 import { pdfVenta } from '../lib/documentos';
 import { bs, centavos, mensaje, numero } from '../lib/formato';
-import { useAccion } from '../lib/hooks';
+import { useAccion, useCargar } from '../lib/hooks';
 import { grado, medidasVacias, medidasValidas, normalizarMedidas, tieneCerca, tieneLejos, tipoDisponible, tipoOrganico, valorAdd } from '../lib/optica';
 import { calcularPago, pagoInicial } from '../lib/pago';
 import type { Articulo, Cliente, Medidas, TipoLente, Venta } from '../lib/tipos';
-import { irInicio } from '../navigation/rutas';
+import { irInicio, navRef } from '../navigation/rutas';
 
 interface Lente { id: string; tipo: TipoLente; organico?: Articulo; montura?: Articulo; franela?: Articulo; estuche?: Articulo }
 interface Prod { id: number; nombre: string; precio: number; cantidad: number; stock: number | null }
@@ -23,6 +24,38 @@ const RANURAS: { k: Ranura; t: string; tipo?: string }[] = [
 // Se cobran dos cristales y la montura; franela y estuche van incluidos.
 const precio = (l: Lente) => (l.organico?.precio ?? 0) * 2 + (l.montura?.precio ?? 0);
 let secuencia = 0;
+
+const PASOS = [
+  { k: 'organicos', t: 'Orgánicos (lunas)', d: 'con sus rangos de grado y precios', ir: 'Organicos', p: 'organicos' },
+  { k: 'montura', t: 'Montura', d: 'en Productos, tipo Montura', ir: 'Materiales', p: 'materiales' },
+  { k: 'franela', t: 'Franela', d: 'en Productos, tipo Franela', ir: 'Materiales', p: 'materiales' },
+  { k: 'estuche', t: 'Estuche', d: 'en Productos, tipo Estuche', ir: 'Materiales', p: 'materiales' },
+] as const;
+
+/** Guía de primeros pasos: qué falta registrar antes de poder vender lentes. */
+function GuiaVenta() {
+  const { negocioId, puede } = useAuth();
+  const { datos: c, cargar } = useCargar(() => api.catalogo(negocioId), [negocioId]);
+  // Al volver de crear un producto, se actualiza la lista.
+  useFocusEffect(useCallback(() => { void cargar(); }, [cargar]));
+  if (!c || PASOS.every((x) => c[x.k] > 0)) return null;
+  const listos = PASOS.filter((x) => c[x.k] > 0).length;
+  return (
+    <Tarjeta style={{ backgroundColor: '#FFF8E6', borderColor: '#F0C36A' }}>
+      <Fila><Ico n="lightbulb-on-outline" c={C.ambar} /><Txt b style={{ flex: 1 }}>Antes de vender lentes, registra lo que falta ({listos} de {PASOS.length})</Txt></Fila>
+      {PASOS.map((x) => {
+        const ok = c[x.k] > 0;
+        return (
+          <Fila key={x.k}>
+            <Ico n={ok ? 'check-circle' : 'circle-outline'} c={ok ? C.verde : C.ambar} t={20} />
+            <Txt t={14} c={ok ? C.suave : C.texto} style={{ flex: 1, textDecorationLine: ok ? 'line-through' : 'none' }}>{x.t}{ok ? '' : ` · ${x.d}`}</Txt>
+            {!ok && (puede(x.p) ? <Boton chico tipo="borde" titulo="Crear" onPress={() => navRef.navigate(x.ir)} /> : <Txt t={12} c={C.suave}>Pide al admin</Txt>)}
+          </Fila>
+        );
+      })}
+    </Tarjeta>
+  );
+}
 
 /** Es una pestaña: se conserva el borrador al cambiar a otra y se limpia al terminar. */
 export function NuevaVenta({ navigation }: { navigation: any }) {
@@ -167,6 +200,8 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
         {abierta === false && <Nota tono="rojo">La caja está cerrada. {puede('caja') ? 'Ábrela para vender.' : 'Pide que la abran.'}</Nota>}
         {(abierta === false || !!errorCaja) && puede('caja') && <Boton tipo="borde" titulo="Ir a Caja" icono="cash-register" onPress={() => navigation.navigate('Caja')} />}
 
+        <GuiaVenta />
+
         <Txt b t={18}>1. Cliente</Txt>
         {cliente ? (
           <Tarjeta><Fila><Txt b style={{ flex: 1 }}>{nombreDe(cliente)}</Txt><BotonIco n="close" etiqueta="Quitar cliente" c={C.rojo} onPress={() => { turno.current++; setCliente(null); setLentes([]); setM(medidasVacias()); setNota(''); setMedidaId(null); setTocadas(false); }} /></Fila>
@@ -269,6 +304,7 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
       </Hoja>
       <ElegirArticulo titulo={elegir === 'producto' ? 'Agregar producto' : null} buscar={(q) => api.productos(q, negocioId, tienda)} onCerrar={() => setElegir(null)} onElegir={agregar} />
       <ElegirArticulo titulo={ranura ? ranura.t : null} onCerrar={() => setElegir(null)} onElegir={ponerPieza}
+        vacio={ranura?.tipo ? `No hay ${ranura.t.toLowerCase()}s registradas. Créalas en Más → Productos.` : `No hay orgánicos ${tipoOrganico(enLente?.tipo ?? 'Lejos')} para el grado ${grado(enLente?.tipo ?? 'Lejos', m).toFixed(2)}. Créalo o amplía un rango en Más → Orgánicos.`}
         buscar={(q) => ranura?.tipo ? api.materiales(ranura.tipo, q, negocioId, tienda) : api.organicos(q, tipoOrganico(enLente?.tipo ?? 'Lejos'), grado(enLente?.tipo ?? 'Lejos', m), negocioId).then((r) => r.map(organicoArticulo))} />
       <Hoja visible={editando} titulo="Medidas" onCerrar={cerrarMedidas} pie={<Boton titulo="Listo" onPress={cerrarMedidas} />}>
         <EditorMedidas m={m} onChange={(n) => ponerMedidas(n)} />

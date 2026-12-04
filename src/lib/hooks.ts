@@ -81,8 +81,14 @@ export function useSalidaSegura(sucio: boolean) {
     preguntando.current = false;
     if (ok) nav.dispatch(data.action);
   });
-  useEffect(() => { if (listo && nav.canGoBack()) nav.goBack(); }, [listo, nav]);
-  return useCallback(() => setListo(true), []);
+  const despues = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    if (!listo) return;
+    if (nav.canGoBack()) nav.goBack();
+    despues.current?.();
+  }, [listo, nav]);
+  /** Sale sin preguntar; `luego` se ejecuta al volver (p. ej. abrir otra pantalla). */
+  return useCallback((luego?: () => void) => { despues.current = luego; setListo(true); }, []);
 }
 
 export function useRetraso<X>(valor: X, ms = 350) {

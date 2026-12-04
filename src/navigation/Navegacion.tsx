@@ -64,7 +64,7 @@ const TABS: DefTab[] = [
   { n: 'TabVenta', t: 'Nueva venta', i: 'cart-plus', c: NuevaVenta, p: 'ventas' },
   { n: 'TabEntregas', t: 'Entregas', i: 'package-variant-closed', c: Entregas, p: 'entregas' },
   { n: 'TabPagos', t: 'Pagos', i: 'cash-multiple', c: Pagos, p: 'pagos' },
-  { n: 'TabClientes', t: 'Clientes', i: 'account-group', c: Clientes, p: 'clientes' },
+  { n: 'TabHistorial', t: 'Historial', i: 'history', c: Historial, p: 'historial' },
 ];
 // Se abre desde la casita de la cabecera: no ocupa sitio en la barra.
 const INICIO: DefTab = { n: 'TabInicio', t: 'Inicio', i: 'home-variant', c: Inicio, p: 'dashboard' };
@@ -115,7 +115,7 @@ function Tabs() {
 
 // [ruta, título, componente, permiso, muestra tienda]
 const PANTALLAS: [keyof Rutas, string, ComponentType<any>, Permiso?, boolean?][] = [
-  ['Entregas', 'Entregas', Entregas, 'entregas', true], ['Pagos', 'Pagos', Pagos, 'pagos', true], ['Historial', 'Historial de ventas', Historial, 'historial', true],
+  ['Clientes', 'Clientes', Clientes, 'clientes'], ['Entregas', 'Entregas', Entregas, 'entregas', true], ['Pagos', 'Pagos', Pagos, 'pagos', true], ['Historial', 'Historial de ventas', Historial, 'historial', true],
   ['VentaDetalle', 'Detalle de venta', VentaDetalle, 'historial'], ['Caja', 'Caja', Caja, 'caja', true],
   ['Materiales', 'Productos', Materiales, 'materiales', true], ['MaterialForm', 'Producto', MaterialForm, 'materiales'], ['Stock', 'Stock', Stock, 'materiales'],
   ['Organicos', 'Orgánicos', Organicos, 'organicos'], ['OrganicoForm', 'Orgánico', OrganicoForm, 'organicos'],

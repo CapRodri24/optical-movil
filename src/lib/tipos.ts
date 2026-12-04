@@ -17,6 +17,8 @@ export interface Cliente {
   id: string; nombre: string; apellidos: string; carnet: string; celular: string; fecha_nacimiento: string | null;
   tipo_cliente: string; tipo_cliente_id: number | null; zona_cliente: string; zona_cliente_id: number | null;
 }
+export type MotivoSimilar = 'nombre' | 'carnet' | 'carnet igual' | 'celular' | 'celular igual';
+export interface ClienteSimilar extends Cliente { motivos: MotivoSimilar[] }
 export interface Catalogo { id: number; nombre: string }
 export interface Pago { monto: number; metodo: Metodo; fecha: string; registradoPor: string; detalleMixto?: { qr: number; efectivo: number } }
 export interface Entrega {

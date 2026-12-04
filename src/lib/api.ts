@@ -38,6 +38,8 @@ export const clientes = {
   lista: (negocioId: string) => d<T.Cliente[]>(http.get('/clientes', { negocioId })),
   ver: (id: string, negocioId: string) => d<T.Cliente>(http.get(`/clientes/${id}`, { negocioId })),
   crear: (c: object, negocioId: string) => d<T.Cliente>(http.post('/clientes', { ...c, negocioId })),
+  /** Personas parecidas por nombre, carnet o celular, para no duplicar. */
+  similares: (c: object, negocioId: string) => d<T.ClienteSimilar[]>(http.post('/clientes/similares', { ...c, negocioId })),
   editar: (id: string, c: object, negocioId: string) => d<T.Cliente>(http.put(`/clientes/${id}`, { ...c, negocioId })),
   borrar: (id: string, negocioId: string) => http.del(`/clientes/${id}`, { negocioId }),
   pedidos: (id: string, negocioId: string) => d<T.Pedido[]>(http.get(`/clientes/${id}/pedidos`, { negocioId })),
@@ -53,6 +55,8 @@ export const medidas = {
   borrar: (clientId: string, medidaId: string) => http.del(`/medidas-oftalmicas/${clientId}`, { medidaId }),
 };
 export const venta = {
+  /** Cuántos orgánicos, monturas, franelas y estuches hay (guía antes de vender). */
+  catalogo: (negocioId: string) => d<{ organicos: number; montura: number; franela: number; estuche: number }>(http.get('/nueva-venta/catalogo', { negocioId })),
   organicos: (term: string, tipo: string, grado: number, negocioId: string) =>
     d<T.OrganicoVenta[]>(http.get('/nueva-venta/organicos/search', { term, tipo, grado, negocioId })),
   materiales: (tipo: string, term: string, negocioId: string, tiendaId: string) =>

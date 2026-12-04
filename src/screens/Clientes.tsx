@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState } from 'react';
+import { Pressable } from 'react-native';
 import { filtrarClientes, nombreDe, VerMedidas } from '../components/negocio';
-import { Boton, BotonIco, Buscador, Campo, Cargando, Chip, confirmar, Dato, ErrorCaja, Fecha, Fila, Hoja, Lista, Pantalla, Segmentos, Selector, Tarjeta, tonoPago, Txt, Vacio } from '../components/ui';
+import { Boton, BotonIco, Buscador, Campo, Cargando, Chip, confirmar, Dato, ErrorCaja, Fecha, Fila, Hoja, Ico, Lista, Pantalla, Segmentos, Selector, Tarjeta, tonoPago, Txt, Vacio } from '../components/ui';
 import { C } from '../config';
 import { useAuth } from '../context/Auth';
 import { clientes, materiales, medidas } from '../lib/api';
@@ -8,7 +9,7 @@ import { pdfMedidas } from '../lib/documentos';
 import { bs, diaLegible, fechaHora } from '../lib/formato';
 import { useAccion, useCargar, useSalidaSegura } from '../lib/hooks';
 import { PAISES, errorCelular, llamar, separar, whatsapp } from '../lib/telefono';
-import type { Cliente } from '../lib/tipos';
+import type { Cliente, ClienteSimilar, MotivoSimilar } from '../lib/tipos';
 import { navRef, type P } from '../navigation/rutas';
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -95,6 +96,48 @@ export function ClienteDetalle({ route, navigation }: P<'Cliente'>) {
   );
 }
 
+type DatosCliente = { nombre: string; apellidos: string; carnet: string; celular: string; fecha_nacimiento: string | null; tipoClienteId: string | null; zonaClienteId: string | null };
+
+const MOTIVO: Record<MotivoSimilar, string> = { nombre: 'Nombre parecido', carnet: 'Carnet parecido', 'carnet igual': 'Mismo carnet', celular: 'Celular parecido', 'celular igual': 'Mismo celular' };
+
+/** Aviso de personas parecidas: usar la existente, reemplazar sus datos o crear otra. */
+function Parecidos({ datos, ocupado, onCerrar, onUsar, onReemplazar, onCrear }: {
+  datos: { d: DatosCliente; lista: ClienteSimilar[] } | null; ocupado: boolean; onCerrar: () => void;
+  onUsar: (x: ClienteSimilar) => void; onReemplazar: (x: ClienteSimilar) => void; onCrear: () => void;
+}) {
+  const n = datos?.d;
+  const distinto = (a: string, b: string) => a.trim().toLowerCase() !== b.trim().toLowerCase();
+  return (
+    <Hoja visible={!!datos} titulo={datos?.lista.length === 1 ? 'Hay un cliente parecido' : `Hay ${datos?.lista.length ?? 0} clientes parecidos`} onCerrar={onCerrar} ocupado={ocupado}
+      pie={<>
+        <Tarjeta style={{ backgroundColor: '#FFF8E6', borderColor: '#F0C36A', borderWidth: 2 }}>
+          <Txt t={14}>¿Ninguno es la persona que estás registrando?</Txt>
+          <Pressable accessibilityRole="button" disabled={ocupado} onPress={onCrear}
+            style={({ pressed }) => ({ backgroundColor: pressed ? '#A86400' : '#C77700', borderRadius: 10, minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: ocupado ? 0.5 : 1 })}>
+            <Ico n="account-plus" c={C.blanco} /><Txt b c={C.blanco}>Es otra persona, crear nueva</Txt>
+          </Pressable>
+        </Tarjeta>
+        <Boton tipo="borde" titulo="Volver al formulario" onPress={onCerrar} off={ocupado} />
+      </>}>
+      <Txt t={14} c={C.suave}>Revisa si ya está registrado, para no duplicarlo.</Txt>
+      {!!n && <Tarjeta><Txt b>Vas a registrar</Txt><Txt>{n.nombre} {n.apellidos}</Txt><Txt t={13} c={C.suave}>CI {n.carnet} · {n.celular}</Txt></Tarjeta>}
+      {datos?.lista.map((x) => (
+        <Tarjeta key={x.id}>
+          <Txt b>{nombreDe(x)}</Txt>
+          <Fila style={{ flexWrap: 'wrap' }}>{x.motivos.map((m) => <Chip key={m} texto={MOTIVO[m] ?? m} tono="ambar" />)}</Fila>
+          {!!n && ([['Nombre', nombreDe(x), `${n.nombre} ${n.apellidos}`], ['Carnet', x.carnet, n.carnet], ['Celular', x.celular, n.celular]] as const).map(([k, a, b]) => (
+            <Dato key={k} k={k} v={distinto(a || '', b || '') ? `${a || '—'}  →  ${b || '—'}` : a || '—'} c={distinto(a || '', b || '') ? C.ambar : undefined} />
+          ))}
+          <Fila>
+            <Boton chico titulo="Es esta persona" style={{ flex: 1 }} onPress={() => onUsar(x)} off={ocupado} />
+            <Boton chico tipo="borde" titulo="Reemplazar datos" style={{ flex: 1 }} onPress={() => onReemplazar(x)} off={ocupado} />
+          </Fila>
+        </Tarjeta>
+      ))}
+    </Hoja>
+  );
+}
+
 export function ClienteForm({ route }: P<'ClienteForm'>) {
   const c = route.params?.cliente;
   const { negocioId } = useAuth();
@@ -103,6 +146,8 @@ export function ClienteForm({ route }: P<'ClienteForm'>) {
   const [ini] = useState({ nombre: c?.nombre ?? '', apellidos: c?.apellidos ?? '', carnet: c?.carnet ?? '', pais: pais0, celular: cel0, nac: c?.fecha_nacimiento?.slice(0, 10) ?? '', tipo: c?.tipo_cliente_id ? String(c.tipo_cliente_id) : '', zona: c?.zona_cliente_id ? String(c.zona_cliente_id) : '' });
   const [f, setF] = useState(ini);
   const [ver, setVer] = useState(false);
+  const [revisando, setRevisando] = useState(false);
+  const [parecidos, setParecidos] = useState<{ d: DatosCliente; lista: ClienteSimilar[] } | null>(null);
   const salir = useSalidaSegura(JSON.stringify(f) !== JSON.stringify(ini));
   const cat = useCargar(async () => { const [t, z] = await Promise.all([clientes.catalogo('tipos', negocioId), clientes.catalogo('zonas', negocioId)]); return { t, z }; }, [negocioId]);
   const set = (k: keyof typeof ini) => (v: string) => setF((x) => ({ ...x, [k]: v }));
@@ -115,12 +160,35 @@ export function ClienteForm({ route }: P<'ClienteForm'>) {
   const guardar = () => {
     setVer(true);
     if (Object.values(err).some(Boolean)) return;
-    const d = { nombre: f.nombre.trim(), apellidos: f.apellidos.trim(), carnet: f.carnet, celular: igual ? c!.celular : `${f.pais} ${f.celular}`, fecha_nacimiento: f.nac || null, tipoClienteId: f.tipo || null, zonaClienteId: f.zona || null };
-    void ejecutar(() => (c ? clientes.editar(c.id, d, negocioId) : clientes.crear(d, negocioId)), c ? 'Cliente actualizado' : 'Cliente creado').then((ok) => ok && salir());
+    const d: DatosCliente = { nombre: f.nombre.trim(), apellidos: f.apellidos.trim(), carnet: f.carnet, celular: igual ? c!.celular : `${f.pais} ${f.celular}`, fecha_nacimiento: f.nac || null, tipoClienteId: f.tipo || null, zonaClienteId: f.zona || null };
+    if (c) {
+      void ejecutar(() => clientes.editar(c.id, d, negocioId), 'Cliente actualizado').then((ok) => ok && salir());
+      return;
+    }
+    // Antes de crear, avisar si ya hay alguien parecido.
+    setRevisando(true);
+    clientes.similares(d, negocioId)
+      .catch(() => [] as ClienteSimilar[]) // si falla la revisión, no se bloquea el registro
+      .then((lista) => (lista.length ? setParecidos({ d, lista }) : crear(d)))
+      .finally(() => setRevisando(false));
+  };
+  const crear = (d: object) => void ejecutar(() => clientes.crear(d, negocioId), 'Cliente creado').then((ok) => ok && salir());
+  const usar = (x: ClienteSimilar) => {
+    setParecidos(null);
+    salir(() => navRef.navigate('Cliente', { id: x.id }));
+  };
+  const reemplazar = async (x: ClienteSimilar) => {
+    if (!parecidos) return;
+    if (await ejecutar(() => clientes.editar(x.id, parecidos.d, negocioId), 'Datos reemplazados')) {
+      setParecidos(null);
+      salir(() => navRef.navigate('Cliente', { id: x.id }));
+    }
   };
   const op = (l?: { id: number; nombre: string }[]) => [{ v: '', t: 'Ninguno' }, ...(l ?? []).map((x) => ({ v: String(x.id), t: x.nombre }))];
   return (
-    <Pantalla pie={<Boton titulo="Guardar" icono="content-save" onPress={guardar} cargando={ocupado} />}>
+    <Pantalla pie={<Boton titulo="Guardar" icono="content-save" onPress={guardar} cargando={ocupado || revisando} />}>
+      <Parecidos datos={parecidos} ocupado={ocupado} onCerrar={() => setParecidos(null)} onUsar={usar} onReemplazar={(x) => void reemplazar(x)}
+        onCrear={() => { const d = parecidos?.d; setParecidos(null); if (d) crear(d); }} />
       <Campo label="Nombre" value={f.nombre} onChangeText={set('nombre')} error={ver ? err.nombre : null} maxLength={50} />
       <Campo label="Apellidos" value={f.apellidos} onChangeText={set('apellidos')} error={ver ? err.apellidos : null} maxLength={50} />
       <Campo label="Carnet" value={f.carnet} onChangeText={(v) => set('carnet')(v.toUpperCase().replace(/[^A-Z0-9]/g, ''))} autoCapitalize="characters" maxLength={12} error={ver ? err.carnet : null} />
