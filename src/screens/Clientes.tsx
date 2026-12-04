@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { filtrarClientes, nombreDe, VerMedidas } from '../components/negocio';
 import { Boton, BotonIco, Buscador, Campo, Cargando, Chip, confirmar, Dato, ErrorCaja, Fecha, Fila, Hoja, Ico, Lista, Pantalla, Segmentos, Selector, Tarjeta, tonoPago, Txt, Vacio } from '../components/ui';
 import { C } from '../config';
@@ -143,8 +143,8 @@ export function ClienteForm({ route }: P<'ClienteForm'>) {
   const { negocioId } = useAuth();
   const { ocupado, ejecutar } = useAccion();
   const [pais0, cel0] = separar(c?.celular);
-  // Clientes nuevos: Bolivia por defecto.
-  const paisIni = pais0 || (c ? '' : '+591');
+  // Bolivia siempre elegido si no hay otro país.
+  const paisIni = pais0 || '+591';
   const [ini] = useState({ nombre: c?.nombre ?? '', apellidos: c?.apellidos ?? '', carnet: c?.carnet ?? '', pais: paisIni, celular: cel0, nac: c?.fecha_nacimiento?.slice(0, 10) ?? '', tipo: c?.tipo_cliente_id ? String(c.tipo_cliente_id) : '', zona: c?.zona_cliente_id ? String(c.zona_cliente_id) : '' });
   const [f, setF] = useState(ini);
   const [ver, setVer] = useState(false);
@@ -196,12 +196,18 @@ export function ClienteForm({ route }: P<'ClienteForm'>) {
       <Campo label="Nombre" value={f.nombre} onChangeText={set('nombre')} error={ver ? err.nombre : null} maxLength={50} />
       <Campo label="Apellidos" value={f.apellidos} onChangeText={set('apellidos')} error={ver ? err.apellidos : null} maxLength={50} />
       <Campo label="Carnet" value={f.carnet} onChangeText={(v) => set('carnet')(v.toUpperCase().replace(/[^A-Z0-9]/g, ''))} autoCapitalize="characters" maxLength={12} error={ver ? err.carnet : null} />
-      <Selector label="País" valor={f.pais} opciones={PAISES} onChange={set('pais')} />
-      <Campo label="Celular" value={f.celular} onChangeText={(v) => set('celular')(v.replace(/\D/g, ''))} keyboardType="phone-pad" error={ver ? err.celular : null} />
+      {/* Como en escritorio: país y número en la misma fila. */}
+      <View style={{ gap: 5 }}>
+        <Txt t={14} b>Celular</Txt>
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
+          <Selector sinLabel label="País" valor={f.pais} opciones={PAISES} onChange={set('pais')} corto={(o) => o.v} style={{ width: 112 }} />
+          <Campo label="" placeholder="Número" value={f.celular} onChangeText={(v) => set('celular')(v.replace(/\D/g, ''))} keyboardType="phone-pad" style={{ flex: 1 }} />
+        </View>
+        {ver && !!err.celular && <Txt t={13} c={C.rojo}>{err.celular}</Txt>}
+      </View>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: mas }} onPress={() => setMas(!mas)}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}>
-        <Ico n={mas ? 'chevron-up' : 'chevron-down'} c={C.primario} /><Txt b c={C.primario}>{mas ? 'Ocultar datos opcionales' : 'Más datos (opcional)'}</Txt>
-        {!mas && <Txt t={13} c={C.suave}>nacimiento, tipo, zona</Txt>}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, borderRadius: 10, backgroundColor: pressed ? C.primarioSuave : 'transparent' })}>
+        <Ico n={mas ? 'chevron-up' : 'chevron-down'} c={C.suave} /><Txt b c={C.suave}>{mas ? 'Ver menos' : 'Ver más'}</Txt>
       </Pressable>
       {mas && (
         <>

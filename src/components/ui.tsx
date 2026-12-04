@@ -23,8 +23,8 @@ export const confirmar = (titulo: string, texto: string, aceptar = 'Aceptar', pe
           { text: aceptar, style: peligro ? 'destructive' : 'default', onPress: () => ok(true) },
         ], { cancelable: true, onDismiss: () => ok(false) }));
 
-export const Txt = ({ children, t = 15, c = C.texto, b, style }: { children: ReactNode; t?: number; c?: string; b?: boolean; style?: object }) => (
-  <Text style={[{ fontSize: t, color: c, fontWeight: b ? '700' : '400' }, style]}>{children}</Text>
+export const Txt = ({ children, t = 15, c = C.texto, b, style, numberOfLines }: { children: ReactNode; t?: number; c?: string; b?: boolean; style?: object; numberOfLines?: number }) => (
+  <Text style={[{ fontSize: t, color: c, fontWeight: b ? '700' : '400' }, style]} numberOfLines={numberOfLines}>{children}</Text>
 );
 
 export function Boton({ titulo, onPress, icono, tipo = 'primario', cargando, off, chico, style }: {
@@ -69,9 +69,9 @@ export const tonoPago = (e: string): Tono => (e === 'Completo' ? 'verde' : e ===
 export function Campo({ label, error, style, derecha, ...p }: TextInputProps & { label: string; error?: string | null; style?: object; derecha?: ReactNode }) {
   return (
     <View style={[{ gap: 5 }, style]}>
-      <Txt t={14} b>{label}</Txt>
+      {!!label && <Txt t={14} b>{label}</Txt>}
       <View>
-      <TextInput accessibilityLabel={label} placeholderTextColor="#8893A1" {...p}
+      <TextInput accessibilityLabel={label || p.placeholder} placeholderTextColor="#8893A1" {...p}
         style={[s.input, p.multiline && { minHeight: 80, textAlignVertical: 'top' }, !!error && { borderColor: C.rojo }, p.editable === false && { backgroundColor: '#EEF1F4' }, !!derecha && { paddingRight: 52 }]} />
         {!!derecha && <View pointerEvents="box-none" style={{ position: 'absolute', right: 2, top: 0, bottom: 0, justifyContent: 'center' }}>{derecha}</View>}
       </View>
@@ -162,18 +162,31 @@ export function Hoja({ visible, titulo, onCerrar, children, pie, ocupado }: { vi
 }
 
 export interface Opcion { v: string; t: string; d?: string }
-export function Selector({ label, valor, opciones, onChange, vacio = 'Seleccionar', off, error }: {
+export function Selector({ label, valor, opciones, onChange, vacio = 'Seleccionar', off, error, sinLabel, pastilla, icono, corto, style }: {
   label: string; valor: string; opciones: Opcion[]; onChange: (v: string) => void; vacio?: string; off?: boolean; error?: string | null;
+  /** Sin el título encima (el campo ya tiene uno al lado). */
+  sinLabel?: boolean;
+  /** Botón redondeado y compacto, para filtros. */
+  pastilla?: boolean;
+  icono?: Icono;
+  /** Texto a mostrar en el botón en lugar del de la opción. */
+  corto?: (o: Opcion) => string;
+  style?: object;
 }) {
   const [abierto, setAbierto] = useState(false);
   const [q, setQ] = useState('');
   const elegida = opciones.find((o) => o.v === valor);
+  const texto = elegida ? (corto ? corto(elegida) : elegida.t) : vacio;
   return (
-    <View style={{ gap: 5 }}>
-      <Txt t={14} b>{label}</Txt>
+    <View style={[{ gap: 5 }, style]}>
+      {!sinLabel && !pastilla && <Txt t={14} b>{label}</Txt>}
       <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${elegida?.t ?? vacio}`} disabled={off} onPress={() => { setQ(''); setAbierto(true); }}
-        style={[s.input, s.dato, off && { opacity: 0.5 }, !!error && { borderColor: C.rojo }]}>
-        <Txt c={elegida ? C.texto : '#6F7A89'} style={{ flex: 1 }}>{elegida?.t ?? vacio}</Txt><Ico n="chevron-down" />
+        style={pastilla
+          ? ({ pressed }) => [s.pastilla, pressed && { backgroundColor: C.primarioSuave }, off && { opacity: 0.5 }]
+          : [s.input, s.dato, off && { opacity: 0.5 }, !!error && { borderColor: C.rojo }]}>
+        {!!icono && <Ico n={icono} c={C.primario} t={18} />}
+        <Txt t={pastilla ? 14 : 16} b={pastilla} c={elegida ? C.texto : '#6F7A89'} style={{ flex: 1 }} numberOfLines={1}>{texto}</Txt>
+        <Ico n="chevron-down" t={pastilla ? 18 : 24} c={pastilla ? C.primario : undefined} />
       </Pressable>
       {!!error && <Txt t={13} c={C.rojo}>{error}</Txt>}
       <Hoja visible={abierto} titulo={label} onCerrar={() => setAbierto(false)}>
@@ -253,7 +266,7 @@ export function FiltroPeriodo({ onChange, permitidos, inicial = 'today', compact
   return (
     <View style={{ gap: 8 }}>
       {compacto
-        ? <Selector label="Periodo" valor={f.dateFilterType} opciones={PERIODOS.filter((p) => !permitidos || permitidos.includes(p.v))} onChange={(v) => poner({ dateFilterType: v })} />
+        ? <Selector pastilla icono="calendar-month" label="Periodo" valor={f.dateFilterType} opciones={PERIODOS.filter((p) => !permitidos || permitidos.includes(p.v))} onChange={(v) => poner({ dateFilterType: v })} />
         : <Segmentos opciones={PERIODOS.filter((p) => !permitidos || permitidos.includes(p.v))} valor={f.dateFilterType} onChange={(v) => poner({ dateFilterType: v })} />}
       {f.dateFilterType === 'specific' && <Fecha label="Día" valor={f.specificDate ?? ''} onChange={(v) => poner({ ...f, specificDate: v })} />}
       {f.dateFilterType === 'range' && (
@@ -284,6 +297,7 @@ const s = StyleSheet.create({
   tarjeta: { backgroundColor: C.tarjeta, borderRadius: 14, borderWidth: 1, borderColor: C.borde, padding: 14, gap: 8 },
   fila: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dato: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  pastilla: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: C.tarjeta, borderWidth: 1, borderColor: C.borde },
   input: { backgroundColor: C.tarjeta, borderWidth: 1, borderColor: C.borde, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontSize: 16, color: C.texto, minHeight: 48 },
   seg: { minHeight: 40, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: C.borde, backgroundColor: C.tarjeta, justifyContent: 'center' },
   pie: { padding: 12, gap: 8, backgroundColor: C.tarjeta, borderTopWidth: 1, borderColor: C.borde },

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Boton, Buscador, Chip, confirmar, Dato, Fila, FiltroPeriodo, HOY, Lista, Pantalla, Selector, Tarjeta, Txt } from '../components/ui';
+import { Boton, Buscador, Chip, confirmar, Dato, Fila, FiltroPeriodo, HOY, Ico, Lista, Pantalla, Selector, Tarjeta, Txt } from '../components/ui';
 import { C } from '../config';
 import { useAuth } from '../context/Auth';
 import { historial } from '../lib/api';
@@ -11,6 +11,32 @@ import type { Venta } from '../lib/tipos';
 import { navRef, type P } from '../navigation/rutas';
 
 const pagado = (v: Venta) => v.pagoEfectivo + v.pagoQR;
+/** Resumen de lo cobrado en el periodo. */
+function Totales({ l }: { l: Venta[] }) {
+  const ef = l.reduce((s, v) => s + v.pagoEfectivo, 0);
+  const qr = l.reduce((s, v) => s + v.pagoQR, 0);
+  const parte = (icono: 'cash' | 'qrcode', t: string, v: number) => (
+    <View style={{ flex: 1, backgroundColor: '#FFFFFF26', borderRadius: 10, padding: 10, gap: 2 }}>
+      <Fila style={{ gap: 6 }}><Ico n={icono} c={C.blanco} t={16} /><Txt t={12} c="#E3F4F2">{t}</Txt></Fila>
+      <Txt b c={C.blanco}>{bs(v)}</Txt>
+    </View>
+  );
+  return (
+    <View style={{ backgroundColor: C.primario, borderRadius: 16, padding: 16, gap: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+        <View style={{ gap: 2 }}>
+          <Txt t={13} c="#E3F4F2">Total cobrado</Txt>
+          <Txt b t={28} c={C.blanco}>{bs(ef + qr)}</Txt>
+        </View>
+        <View style={{ backgroundColor: C.blanco, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 4 }}>
+          <Txt b t={13} c={C.primarioOscuro}>{l.length} {l.length === 1 ? 'cobro' : 'cobros'}</Txt>
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 10 }}>{parte('cash', 'Efectivo', ef)}{parte('qrcode', 'QR', qr)}</View>
+    </View>
+  );
+}
+
 const METODOS = [{ v: 'all', t: 'Todos' }, { v: 'Efectivo', t: 'Efectivo' }, { v: 'QR', t: 'QR' }, { v: 'Mixto', t: 'Mixto' }];
 
 export function Historial({ route }: P<'Historial'>) {
@@ -29,14 +55,12 @@ export function Historial({ route }: P<'Historial'>) {
       cabecera={
         <>
           <Buscador valor={q} onChange={setQ} placeholder="Buscar cliente, código o vendedor" />
-          <Fila style={{ alignItems: 'flex-start' }}>
-            <View style={{ flex: 1 }}><FiltroPeriodo compacto onChange={setFiltro} inicial={filtro.dateFilterType} /></View>
-            <View style={{ flex: 1 }}><Selector label="Pago" valor={metodo} opciones={METODOS} onChange={(v) => setMetodo(v as typeof metodo)} /></View>
-          </Fila>
-          <Tarjeta style={{ backgroundColor: C.primarioSuave, borderColor: C.primarioSuave }}>
-            <Fila style={{ justifyContent: 'space-between' }}><Txt b>{l.length} {l.length === 1 ? 'cobro' : 'cobros'}</Txt><Txt b t={18} c={C.primarioOscuro}>{bs(l.reduce((s, v) => s + pagado(v), 0))}</Txt></Fila>
-            <Txt t={13} c={C.suave}>Efectivo {bs(l.reduce((s, v) => s + v.pagoEfectivo, 0))} · QR {bs(l.reduce((s, v) => s + v.pagoQR, 0))}</Txt>
-          </Tarjeta>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flex: 1.15 }}><FiltroPeriodo compacto onChange={setFiltro} inicial={filtro.dateFilterType} /></View>
+            <Selector pastilla icono="wallet-outline" label="Método de pago" valor={metodo} opciones={METODOS} onChange={(v) => setMetodo(v as typeof metodo)}
+              corto={(o) => (o.v === 'all' ? 'Todo pago' : o.t)} style={{ flex: 1 }} />
+          </View>
+          <Totales l={l} />
         </>
       }
       render={(v) => (
