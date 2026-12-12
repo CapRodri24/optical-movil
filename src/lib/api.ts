@@ -1,5 +1,6 @@
 import { http } from './http';
 import type * as T from './tipos';
+import type { ArqueoMovil } from './documentos';
 
 const d = <X,>(p: Promise<any>): Promise<X> => p.then((r) => r.data as X);
 const t = (tienda?: string) => (tienda && tienda !== 'todas' ? tienda : undefined);
@@ -24,7 +25,9 @@ export const entregas = {
   lista: (tienda: string, f: FiltroFecha) =>
     d<{ pendientes: T.Entrega[]; entregadas: T.Entrega[] }>(http.get('/entregas-pendientes', { ...f, tiendaId: t(tienda), includeHistoricalPending: true })),
   stats: (tienda: string) => d<{ pendientes: number }>(http.get('/entregas-pendientes/estadisticas', { tiendaId: t(tienda) })),
-  entregar: (id: string, pago?: T.PagoNuevo) => d<T.Entrega>(http.patch(`/entregas-pendientes/${id}/entregar`, { pago })),
+  /** Franela y estuche de cada lente se eligen al entregar (se descuentan del stock en ese momento). */
+  entregar: (id: string, pago?: T.PagoNuevo, accesorios: { idLente: string; franelaId: string; estucheId: string }[] = []) =>
+    d<T.Entrega>(http.patch(`/entregas-pendientes/${id}/entregar`, { pago, accesorios })),
 };
 export const pagos = {
   lista: (tienda: string, f: FiltroFecha) =>
@@ -84,6 +87,11 @@ export const caja = {
     http.post('/caja/movimiento', { tiendaId, tipo, monto, descripcion }),
   abrir: (tiendaId: string, monto: number) => http.post('/caja/abrir', { tiendaId, monto }),
   cerrar: (tiendaId: string, monto: number) => http.post('/caja/cerrar', { tiendaId, monto }),
+  /** Resumen del día para el arqueo (y si ya se hizo). */
+  arqueo: (tiendaId: string) => d<{ hecho: boolean; arqueo: ArqueoMovil }>(http.get('/caja/arqueo', { tiendaId })),
+  /** Cierre del día: guarda el arqueo con el efectivo que entrega el cajero. */
+  cerrarDelDia: (tiendaId: string, efectivoEntregado: number, motivoDiferencia: string) =>
+    http.post<{ arqueo?: ArqueoMovil }>('/caja/cerrar', { tiendaId, monto: efectivoEntregado, cierreDelDia: true, efectivoEntregado, motivoDiferencia }),
 };
 export const materiales = {
   lista: (negocioId: string) => d<T.Material[]>(http.get('/materiales', { negocioId })),

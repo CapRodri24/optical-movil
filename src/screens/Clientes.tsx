@@ -59,7 +59,7 @@ export function ClienteDetalle({ route, navigation }: P<'Cliente'>) {
   return (
     <Pantalla refrescando={cargando} onRefrescar={cargar}>
       <Tarjeta>
-        <Dato k="Carnet" v={c.carnet} /><Dato k="Celular" v={c.celular || '—'} /><Dato k="Nacimiento" v={diaLegible(c.fecha_nacimiento) || '—'} /><Dato k="Tipo" v={c.tipo_cliente || '—'} /><Dato k="Zona" v={c.zona_cliente || '—'} />
+        <Dato k="Carnet" v={c.carnet} /><Dato k="Celular" v={c.celular || '—'} /><Dato k="Nacimiento" v={diaLegible(c.fecha_nacimiento) || '—'} /><Dato k="Tipo" v={c.tipo_cliente || 'CLIENTE'} /><Dato k="Zona" v={c.zona_cliente || '—'} />
         {!!c.celular && <Fila><Boton chico tipo="borde" titulo="Llamar" icono="phone" style={{ flex: 1 }} onPress={() => llamar(c.celular)} /><Boton chico tipo="borde" titulo="WhatsApp" icono="whatsapp" style={{ flex: 1 }} onPress={() => whatsapp(c.celular)} /></Fila>}
         <Fila><Boton chico tipo="borde" titulo="Editar" icono="pencil" style={{ flex: 1 }} onPress={() => navigation.navigate('ClienteForm', { cliente: c })} />
           {puede('clientes') && <Boton chico tipo="peligro" titulo="Eliminar" icono="delete" style={{ flex: 1 }} onPress={borrar} off={ocupado} />}</Fila>

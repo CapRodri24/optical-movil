@@ -28,9 +28,16 @@ const tieneDato = (o: Ojo) => !!(o.esfera || o.cilindro || o.eje);
 export const tieneLejos = (m: Medidas) => tieneDato(m.lejosDerecho) || tieneDato(m.lejosIzquierdo);
 export const tieneCerca = (m: Medidas) => addPositivo(m.add) && (tieneDato(m.cercaDerecho) || tieneDato(m.cercaIzquierdo));
 
-/** Bifocal y multifocal combinan ambas distancias: exigen lejos y cerca. */
+/** Intermedio, bifocal y multifocal usan lejos y ADD: exigen lejos y cerca. */
 export const tipoDisponible = (t: TipoLente, m: Medidas) =>
   t === 'Lejos' ? tieneLejos(m) : t === 'Cerca' ? tieneCerca(m) : tieneLejos(m) && tieneCerca(m);
+
+/** Intermedio = esfera de lejos + ADD/2, con el mismo cilindro y eje. */
+export const intermedioDe = (o: Ojo, add?: string): Ojo =>
+  tieneDato(o) ? { ...o, av: '', esfera: o.esfera ? (num(o.esfera) + valorAdd(add) / 2).toFixed(2) : '' } : ojoVacio();
+/** Lleva filas de intermedio (en pantalla y en la ficha): lentes Intermedio o Multifocal. */
+export const llevaIntermedio = (tipos: string[], m: Medidas) =>
+  tieneCerca(m) && tipos.some((t) => t === 'Intermedio' || t === 'Multifocal');
 
 const ojoCompleto = (o: Ojo) =>
   !!o.esfera && !isNaN(parseFloat(o.esfera)) && (!o.cilindro || num(o.cilindro) === 0 || !!o.eje);
@@ -57,6 +64,7 @@ const maxOjo = (o: Ojo) => Math.max(Math.abs(num(o.esfera)), Math.abs(num(o.cili
 export const grado = (tipo: TipoLente, m: Medidas): number => {
   const lejos = Math.max(maxOjo(m.lejosDerecho), maxOjo(m.lejosIzquierdo));
   const cerca = Math.max(maxOjo(m.cercaDerecho), maxOjo(m.cercaIzquierdo));
+  if (tipo === 'Intermedio') return Math.max(maxOjo(intermedioDe(m.lejosDerecho, m.add)), maxOjo(intermedioDe(m.lejosIzquierdo, m.add)));
   return tipo === 'Lejos' ? lejos : tipo === 'Cerca' ? cerca : Math.max(lejos, cerca);
 };
 export const tipoOrganico = (t: TipoLente) => (t === 'Bifocal' || t === 'Multifocal' ? t : 'Monofocal');

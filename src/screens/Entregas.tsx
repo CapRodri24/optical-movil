@@ -1,18 +1,29 @@
 import { useState } from 'react';
-import { FormularioPago, ResumenSaldo, saldoDe, useCajaAbierta, CabeceraEntrega, VerMedidas } from '../components/negocio';
-import { Boton, Buscador, Dato, FiltroPeriodo, Fila, Hoja, HOY, Interruptor, Lista, Nota, Segmentos, Tarjeta, Txt } from '../components/ui';
+import { ElegirArticulo, FormularioPago, ResumenSaldo, saldoDe, useCajaAbierta, CabeceraEntrega, VerMedidas } from '../components/negocio';
+import { Boton, BotonIco, Buscador, confirmar as preguntar, Dato, FiltroPeriodo, Fila, Hoja, HOY, Interruptor, Lista, Nota, Segmentos, Tarjeta, Txt } from '../components/ui';
+import { View } from 'react-native';
 import { C } from '../config';
 import { useAuth } from '../context/Auth';
-import { entregas } from '../lib/api';
-import { pdfEntrega } from '../lib/documentos';
+import { entregas, venta } from '../lib/api';
+import { pdfEntrega, pdfNotaEntrega } from '../lib/documentos';
 import { bs, diasDesde, normalizar } from '../lib/formato';
 import { useAccion, useCargar } from '../lib/hooks';
 import { calcularPago, pagoInicial, type FormPago } from '../lib/pago';
 import { whatsapp } from '../lib/telefono';
-import type { Entrega } from '../lib/tipos';
+import type { Articulo, Entrega } from '../lib/tipos';
+
+type Elegidos = Record<string, { franela?: Articulo; estuche?: Articulo }>;
 
 function HojaEntrega({ e, onCerrar, onListo }: { e: Entrega; onCerrar: () => void; onListo: () => void }) {
-  const { puede } = useAuth();
+  const { puede, negocioId } = useAuth();
+  const [elegidos, setElegidos] = useState<Elegidos>({});
+  const [buscando, setBuscando] = useState<{ idLente: string; cual: 'franela' | 'estuche' } | null>(null);
+  // Cuántas franelas y estuches hay registrados (para avisar si faltan).
+  const { datos: catalogo } = useCargar(() => venta.catalogo(negocioId), [negocioId]);
+  const lentes = (e.lentes ?? []).filter((l) => !l.franelaId || !l.estucheId);
+  const sinFranelas = catalogo ? catalogo.franela === 0 : false;
+  const sinEstuches = catalogo ? catalogo.estuche === 0 : false;
+  const algunoElegido = Object.values(elegidos).some((x) => x.franela || x.estuche);
   const { ocupado, ejecutar } = useAccion();
   const saldo = saldoDe(e);
   const [cobrar, setCobrar] = useState(false);
@@ -21,12 +32,49 @@ function HojaEntrega({ e, onCerrar, onListo }: { e: Entrega; onCerrar: () => voi
   const { pago, error } = calcularPago(f, saldo);
   const cobra = cobrar && saldo > 0;
   const confirmar = async () => {
-    if (await ejecutar(() => entregas.entregar(e.id, cobra ? pago : undefined), cobra ? `Entregado y cobrado ${bs(pago.monto)}` : 'Pedido entregado')) onListo();
+    // Se puede entregar sin franela ni estuche, pero se confirma.
+    if (lentes.length > 0 && !algunoElegido && !(sinFranelas && sinEstuches)
+      && !(await preguntar('¿Entregar sin franela ni estuche?', 'No elegiste franela ni estuche para este pedido.', 'Entregar sin accesorios'))) return;
+    const accesorios = Object.entries(elegidos)
+      .map(([idLente, x]) => ({ idLente, franelaId: x.franela ? String(x.franela.id) : '', estucheId: x.estuche ? String(x.estuche.id) : '' }))
+      .filter((x) => x.franelaId || x.estucheId);
+    if (await ejecutar(() => entregas.entregar(e.id, cobra ? pago : undefined, accesorios), cobra ? `Entregado y cobrado ${bs(pago.monto)}` : 'Pedido entregado')) onListo();
+  };
+  const poner = (a: Articulo | undefined) => {
+    if (!buscando) return;
+    setElegidos((x) => ({ ...x, [buscando.idLente]: { ...x[buscando.idLente], [buscando.cual]: a } }));
+    setBuscando(null);
   };
   return (
     <Hoja visible titulo="Confirmar entrega" onCerrar={onCerrar} ocupado={ocupado}
       pie={<Boton titulo={cobra ? 'Entregar y cobrar' : 'Sí, entregar'} icono="check" cargando={ocupado} off={cobra && (!!error || !abierta)} onPress={confirmar} />}>
       <Txt>Vas a marcar el pedido de <Txt b>{e.clientName}</Txt> como entregado. No se puede deshacer.</Txt>
+      {lentes.length > 0 && (
+        <Tarjeta style={{ gap: 8 }}>
+          <Txt b>Franela y estuche</Txt>
+          {(sinFranelas || sinEstuches) && (
+            <Nota>No tienes {[sinFranelas && 'franelas', sinEstuches && 'estuches'].filter(Boolean).join(' ni ')} registrados. Puedes entregar sin ellos o registrarlos en Más → Productos.</Nota>
+          )}
+          {lentes.map((l, k) => (
+            <View key={l.id} style={{ gap: 6 }}>
+              <Txt t={13} c={C.suave}>{lentes.length > 1 ? `Lente ${k + 1} · ` : ''}{l.tipo} · {l.organico}</Txt>
+              {(['franela', 'estuche'] as const).map((cual) => {
+                const ya = cual === 'franela' ? l.franelaId : l.estucheId;
+                const sinRegistro = cual === 'franela' ? sinFranelas : sinEstuches;
+                if (ya || sinRegistro) return null;
+                const elegido = elegidos[l.id]?.[cual];
+                const etiqueta = cual === 'franela' ? 'Franela' : 'Estuche';
+                return (
+                  <Fila key={cual}>
+                    <Boton chico tipo="borde" style={{ flex: 1, justifyContent: 'flex-start' }} titulo={elegido ? `${etiqueta}: ${elegido.nombre}` : `${etiqueta}: elegir`} onPress={() => setBuscando({ idLente: l.id, cual })} />
+                    {elegido && <BotonIco n="close" etiqueta={`Quitar ${etiqueta}`} c={C.suave} onPress={() => setElegidos((x) => ({ ...x, [l.id]: { ...x[l.id], [cual]: undefined } }))} />}
+                  </Fila>
+                );
+              })}
+            </View>
+          ))}
+        </Tarjeta>
+      )}
       <ResumenSaldo e={e} />
       {saldo <= 0 ? <Nota tono="verde">El pedido ya está pagado por completo.</Nota> : puede('pagos') && (
         <>
@@ -35,6 +83,9 @@ function HojaEntrega({ e, onCerrar, onListo }: { e: Entrega; onCerrar: () => voi
           {cobrar && <FormularioPago valor={f} onChange={setF} saldo={saldo} error={error} />}
         </>
       )}
+      <ElegirArticulo titulo={buscando ? (buscando.cual === 'franela' ? 'Franela' : 'Estuche') : null} onCerrar={() => setBuscando(null)} onElegir={poner}
+        vacio={buscando ? `Registra ${buscando.cual === 'franela' ? 'franelas' : 'estuches'} en Más → Productos.` : ''}
+        buscar={(q) => venta.materiales(buscando?.cual === 'franela' ? 'Franela' : 'Estuche', q, negocioId, e.tiendaId)} />
     </Hoja>
   );
 }
@@ -68,7 +119,9 @@ export function Entregas({ route }: { route?: { params?: { buscar?: string } } }
             {saldoDe(e) > 0 && <Dato k="Saldo" v={bs(saldoDe(e))} c={C.rojo} b />}
             <Fila>
               <Boton chico tipo="borde" titulo="Detalle" icono="eye" style={{ flex: 1 }} onPress={() => setDetalle(e)} />
-              {ver === 'pendientes' && <Boton chico titulo="Entregar" icono="package-variant-closed-check" style={{ flex: 1 }} onPress={() => setElegida(e)} />}
+              {ver === 'pendientes'
+                ? <Boton chico titulo="Entregar" icono="package-variant-closed-check" style={{ flex: 1 }} onPress={() => setElegida(e)} />
+                : <Boton chico tipo="borde" titulo="Nota de entrega" icono="file-pdf-box" style={{ flex: 1 }} onPress={() => void ejecutar(() => pdfNotaEntrega(e))} />}
             </Fila>
           </Tarjeta>
         )} />
@@ -79,8 +132,9 @@ export function Entregas({ route }: { route?: { params?: { buscar?: string } } }
             <Dato k="Venta" v={detalle.ventaId} /><Dato k="Fecha" v={detalle.fechaVenta} /><Dato k="Lente" v={detalle.sistemaLente} /><Dato k="Orgánico" v={detalle.materialName} />
             <Dato k="Montura" v={detalle.frameName || '—'} /><Dato k="Accesorios" v={[detalle.accesorios.franela, detalle.accesorios.estuche].filter(Boolean).join(', ') || 'Ninguno'} /><Dato k="Registrado por" v={detalle.registradoPor} />
           </Tarjeta>
-          <Tarjeta><VerMedidas m={detalle.medidas} /></Tarjeta>
-          <Boton tipo="borde" titulo="Orden para laboratorio (PDF)" icono="file-pdf-box" onPress={() => void ejecutar(() => pdfEntrega(detalle))} />
+          <Tarjeta><VerMedidas m={detalle.medidas} intermedio={!!detalle.intermedio} /></Tarjeta>
+          <Boton tipo="borde" titulo="Laboratorio (PDF)" icono="file-pdf-box" onPress={() => void ejecutar(() => pdfEntrega(detalle))} />
+          {ver === 'entregadas' && <Boton tipo="borde" titulo="Nota de entrega (PDF)" icono="file-pdf-box" onPress={() => void ejecutar(() => pdfNotaEntrega(detalle))} />}
           {!!detalle.clientPhone && ver === 'pendientes' && puede('entregas') && (
             <Boton tipo="borde" titulo="Avisar por WhatsApp" icono="whatsapp" onPress={() => whatsapp(detalle.clientPhone, `Hola ${detalle.clientName}, sus lentes del pedido ${detalle.ventaId} están listos para recoger en ${detalle.tiendaNombre}.`)} />
           )}

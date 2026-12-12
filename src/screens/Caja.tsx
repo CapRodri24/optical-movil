@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { TiendaRequerida } from '../components/negocio';
-import { Boton, Campo, Chip, confirmar, Dato, Fila, FiltroPeriodo, Hoja, Lista, Pantalla, Tarjeta, Txt } from '../components/ui';
+import { Boton, Campo, Chip, confirmar, Dato, Fila, FiltroPeriodo, Hoja, Lista, Nota, Pantalla, Segmentos, Tarjeta, Txt } from '../components/ui';
 import { C } from '../config';
 import { useAuth } from '../context/Auth';
 import { caja as api } from '../lib/api';
 import { sincronizar } from '../lib/avisos';
+import { pdfArqueo } from '../lib/documentos';
 import { bs, centavos, fechaHora, numero } from '../lib/formato';
 import { useAccion, useCargar } from '../lib/hooks';
 
@@ -18,7 +19,12 @@ export function Caja() {
 }
 
 function CajaTienda({ tienda, refrescarAvisos }: { tienda: string; refrescarAvisos: () => void }) {
+  const { tiendaNombre } = useAuth();
   const { ocupado, ejecutar } = useAccion();
+  // Cierre del día: se cuenta el efectivo y queda el arqueo (uno por día).
+  const [delDia, setDelDia] = useState(true);
+  const [motivo, setMotivo] = useState('');
+  const [arqueo, setArqueo] = useState<Awaited<ReturnType<typeof api.arqueo>> | null>(null);
   const [f, setF] = useState({ dateFilterType: 'today' } as { dateFilterType: string; specificDate?: string; startDate?: string; endDate?: string });
   const [modo, setModo] = useState<Modo | null>(null);
   const [monto, setMonto] = useState('');
@@ -34,14 +40,31 @@ function CajaTienda({ tienda, refrescarAvisos }: { tienda: string; refrescarAvis
   const n = numero(monto);
   const err =
     modo === 'abrir' ? (monto.trim() === '' || n < 0 ? 'Ingresa el monto inicial (puede ser 0)' : null)
+    : modo === 'cerrar' && delDia ? (arqueo?.hecho ? 'El arqueo de hoy ya se hizo: cierra sin arqueo' : !arqueo ? 'Cargando el resumen del día…' : monto.trim() === '' ? 'Escribe el efectivo que entregas'
+      : centavos(n + arqueo.arqueo.qr) !== centavos(arqueo.arqueo.saldoTotal) && !motivo.trim() ? 'Hay diferencia: escribe el motivo' : null)
     : modo === 'cerrar' ? (monto.trim() === '' ? 'Cuenta el efectivo e ingrésalo' : centavos(n) !== centavos(total) ? `No coincide con el total de ${bs(total)}` : null)
     : n <= 0 ? 'Ingresa un monto mayor a 0' : modo === 'egreso' && centavos(n) > centavos(total) ? `Saldo insuficiente: ${bs(total)}` : !desc.trim() ? 'Escribe la descripción' : null;
-  const abrir = (m: Modo) => { setMonto(''); setDesc(''); setModo(m); };
+  const abrir = (m: Modo) => {
+    setMonto(''); setDesc(''); setMotivo(''); setModo(m);
+    if (m === 'cerrar') {
+      setArqueo(null);
+      api.arqueo(tienda).then((a) => { setArqueo(a); setDelDia(!a.hecho); }).catch(() => setDelDia(false));
+    }
+  };
   const enviar = async () => {
     if (!modo || err) return;
     if (modo === 'cerrar' && !(await confirmar('Cerrar caja', 'No se podrán registrar ventas ni cobros hasta abrirla de nuevo.', 'Cerrar'))) return;
-    const ok = await ejecutar(() => (modo === 'abrir' ? api.abrir(tienda, n) : modo === 'cerrar' ? api.cerrar(tienda, n) : api.mover(tienda, modo, n, desc.trim())), `${TIT[modo]}: listo`);
-    if (ok) { setModo(null); void cargar(); refrescarAvisos(); }
+    let hecho: { arqueo?: unknown } | undefined;
+    const ok = await ejecutar(async () => {
+      if (modo === 'cerrar' && delDia) hecho = await api.cerrarDelDia(tienda, n, motivo.trim());
+      else await (modo === 'abrir' ? api.abrir(tienda, n) : modo === 'cerrar' ? api.cerrar(tienda, n) : api.mover(tienda, modo, n, desc.trim()));
+    }, `${TIT[modo]}: listo`);
+    if (ok) {
+      setModo(null); void cargar(); refrescarAvisos();
+      // El arqueo se comparte para imprimirlo o guardarlo.
+      const a = (hecho as { arqueo?: Parameters<typeof pdfArqueo>[0] } | undefined)?.arqueo;
+      if (a && (await confirmar('Arqueo guardado', '¿Compartir el arqueo en PDF para imprimirlo?', 'Compartir'))) void ejecutar(() => pdfArqueo(a, tienda, tiendaNombre));
+    }
   };
 
   return (
@@ -73,8 +96,25 @@ function CajaTienda({ tienda, refrescarAvisos }: { tienda: string; refrescarAvis
           </Tarjeta>
         )} />
       <Hoja visible={!!modo} titulo={modo ? TIT[modo] : ''} onCerrar={() => setModo(null)} ocupado={ocupado} pie={<Boton titulo="Confirmar" onPress={enviar} off={!!err} cargando={ocupado} />}>
-        {modo === 'cerrar' && <Dato k="Total según el sistema" v={bs(total)} b />}
-        <Campo label="Monto (Bs)" keyboardType="decimal-pad" value={monto} onChangeText={setMonto} error={monto ? err : null} />
+        {modo === 'cerrar' && (
+          <Segmentos opciones={[{ v: 'dia', t: 'Cierre del día' }, { v: 'simple', t: 'Sin arqueo' }]} valor={delDia ? 'dia' : 'simple'} onChange={(v) => setDelDia(v === 'dia')} />
+        )}
+        {modo === 'cerrar' && delDia && arqueo?.hecho && <Nota>El arqueo de hoy ya se hizo. Para volver a hacerlo, un administrador debe anularlo desde la web.</Nota>}
+        {modo === 'cerrar' && delDia && arqueo && !arqueo.hecho && (
+          <Tarjeta>
+            {arqueo.arqueo.ingresos.filter((x) => x.monto > 0).map((x) => <Dato key={x.concepto} k={x.concepto} v={bs(x.monto)} />)}
+            <Dato k="Total ingresos" v={bs(arqueo.arqueo.totalIngresos)} b />
+            {arqueo.arqueo.egresos.map((x, k) => <Dato key={k} k={x.concepto} v={`− ${bs(x.monto)}`} c={C.rojo} />)}
+            <Dato k="Saldo total" v={bs(arqueo.arqueo.saldoTotal)} b />
+            <Dato k="QR" v={bs(arqueo.arqueo.qr)} />
+            {monto.trim() !== '' && <Dato k="Diferencia" v={bs(n + arqueo.arqueo.qr - arqueo.arqueo.saldoTotal)} c={centavos(n + arqueo.arqueo.qr) === centavos(arqueo.arqueo.saldoTotal) ? C.verde : C.rojo} b />}
+          </Tarjeta>
+        )}
+        {modo === 'cerrar' && !delDia && <Dato k="Total según el sistema" v={bs(total)} b />}
+        <Campo label={modo === 'cerrar' && delDia ? 'Efectivo que entregas (Bs)' : 'Monto (Bs)'} keyboardType="decimal-pad" value={monto} onChangeText={setMonto} error={monto ? err : null} />
+        {modo === 'cerrar' && delDia && arqueo && !arqueo.hecho && monto.trim() !== '' && centavos(n + arqueo.arqueo.qr) !== centavos(arqueo.arqueo.saldoTotal) && (
+          <Campo label="Motivo de la diferencia" value={motivo} onChangeText={setMotivo} maxLength={200} />
+        )}
         {(modo === 'ingreso' || modo === 'egreso') && <Campo label="Descripción" value={desc} onChangeText={setDesc} maxLength={200} />}
       </Hoja>
     </>

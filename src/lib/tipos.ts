@@ -2,7 +2,7 @@ export type Rol = 'Spider Admin' | 'Administrador' | 'Vendedor' | 'Medidor';
 export type Permiso = 'dashboard' | 'ventas' | 'medidas' | 'entregas' | 'pagos' | 'clientes' | 'historial' | 'caja'
   | 'materiales' | 'organicos' | 'usuarios' | 'reportes' | 'configuracion';
 export type Metodo = 'Efectivo' | 'QR' | 'Mixto';
-export type TipoLente = 'Lejos' | 'Cerca' | 'Bifocal' | 'Multifocal';
+export type TipoLente = 'Lejos' | 'Intermedio' | 'Cerca' | 'Bifocal' | 'Multifocal';
 
 export interface Tienda { id: string; nombre: string; negocioId: string; fechaPago: string | null }
 export interface Usuario {
@@ -26,6 +26,10 @@ export interface Entrega {
   total: number; montoPagado: number; estadoEntrega: string; estadoPago: 'Pendiente' | 'Parcial' | 'Completo';
   fechaVenta: string; fechaVentaRaw: string; registradoPor: string; pagos: Pago[]; tiendaId: string; tiendaNombre: string;
   tiendaCelular: string; medidas: Medidas; accesorios: { franela: string; estuche: string };
+  /** Se imprime con intermedio (lentes Intermedio o Multifocal). */
+  intermedio?: boolean;
+  /** Todos los lentes del pedido (franela y estuche se eligen al entregar). */
+  lentes?: { id: string; tipo: string; organico: string; montura: string; franelaId: string; estucheId: string; franela: string; estuche: string; total: number }[];
 }
 export interface PagoNuevo { monto: number; metodo: Metodo; detalleMixto?: { qr: number; efectivo: number } }
 export interface Venta {

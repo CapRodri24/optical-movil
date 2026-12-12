@@ -10,26 +10,23 @@ import { medidas as apiMedidas, venta as api } from '../lib/api';
 import { pdfVenta } from '../lib/documentos';
 import { bs, centavos, mensaje, numero } from '../lib/formato';
 import { useAccion, useCargar } from '../lib/hooks';
-import { grado, medidasVacias, medidasValidas, normalizarMedidas, tieneCerca, tieneLejos, tipoDisponible, tipoOrganico, valorAdd } from '../lib/optica';
+import { grado, llevaIntermedio, medidasVacias, medidasValidas, normalizarMedidas, tieneCerca, tieneLejos, tipoDisponible, tipoOrganico, valorAdd } from '../lib/optica';
 import { calcularPago, pagoInicial } from '../lib/pago';
 import type { Articulo, Cliente, Medidas, TipoLente, Venta } from '../lib/tipos';
 import { irInicio, navRef } from '../navigation/rutas';
 
-interface Lente { id: string; tipo: TipoLente; organico?: Articulo; montura?: Articulo; franela?: Articulo; estuche?: Articulo }
+interface Lente { id: string; tipo: TipoLente; organico?: Articulo; montura?: Articulo }
 interface Prod { id: number; nombre: string; precio: number; cantidad: number; stock: number | null }
-type Ranura = 'organico' | 'montura' | 'franela' | 'estuche';
-const RANURAS: { k: Ranura; t: string; tipo?: string }[] = [
-  { k: 'organico', t: 'Orgánico' }, { k: 'montura', t: 'Montura', tipo: 'Montura' }, { k: 'franela', t: 'Franela', tipo: 'Franela' }, { k: 'estuche', t: 'Estuche', tipo: 'Estuche' },
-];
-// Se cobran dos cristales y la montura; franela y estuche van incluidos.
+type Ranura = 'organico' | 'montura';
+// Franela y estuche no se piden aquí: se eligen al entregar.
+const RANURAS: { k: Ranura; t: string; tipo?: string }[] = [{ k: 'organico', t: 'Orgánico' }, { k: 'montura', t: 'Montura', tipo: 'Montura' }];
+// Se cobran dos cristales y la montura.
 const precio = (l: Lente) => (l.organico?.precio ?? 0) * 2 + (l.montura?.precio ?? 0);
 let secuencia = 0;
 
 const PASOS = [
   { k: 'organicos', t: 'Orgánicos (lunas)', d: 'con sus rangos de grado y precios', ir: 'Organicos', p: 'organicos' },
   { k: 'montura', t: 'Montura', d: 'en Productos, tipo Montura', ir: 'Materiales', p: 'materiales' },
-  { k: 'franela', t: 'Franela', d: 'en Productos, tipo Franela', ir: 'Materiales', p: 'materiales' },
-  { k: 'estuche', t: 'Estuche', d: 'en Productos, tipo Estuche', ir: 'Materiales', p: 'materiales' },
 ] as const;
 
 /** Guía de primeros pasos: qué falta registrar antes de poder vender lentes. */
@@ -53,6 +50,7 @@ function GuiaVenta() {
           </Fila>
         );
       })}
+      <Txt t={13} c={C.suave}>Franelas y estuches no hacen falta aquí: se eligen al entregar.</Txt>
     </Tarjeta>
   );
 }
@@ -80,8 +78,9 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
   const [conDescuento, setConDescuento] = useState(false);
   const [revisando, setRevisando] = useState(false);
   const [pago, setPago] = useState(pagoInicial());
+  const [observacion, setObservacion] = useState('');
   const [elegir, setElegir] = useState<null | 'cliente' | 'medida' | 'tipo' | 'producto' | { id: string; r: Ranura }>(null);
-  const [hecha, setHecha] = useState<{ venta: Venta; medidas: Medidas; tienda: string } | null>(null);
+  const [hecha, setHecha] = useState<{ venta: Venta; medidas: Medidas; tienda: string; intermedio: boolean } | null>(null);
   const { abierta, error: errorCaja } = useCajaAbierta(tienda);
   const turno = useRef(0);
 
@@ -124,7 +123,16 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
   const subtotal = [...lentes.map(precio), ...prods.map((p) => p.precio * p.cantidad)].reduce((s, x) => s + centavos(x), 0) / 100;
   const desc = numero(descuento);
   const total = Math.max(0, (centavos(subtotal) - centavos(desc)) / 100);
-  const { pago: pagoFinal, error: errorPago } = calcularPago(pago, total);
+  // Venta directa (sin lentes): se cobra completa y se entrega en el momento.
+  const soloDirecta = lentes.length === 0 && prods.length > 0;
+  useEffect(() => {
+    if (soloDirecta && (pago.metodo === 'Efectivo' || pago.metodo === 'QR') && pago.monto !== total.toFixed(2)) setPago((x) => ({ ...x, monto: total.toFixed(2) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [soloDirecta, total, pago.metodo]);
+  const conIntermedio = llevaIntermedio(lentes.map((l) => l.tipo), m);
+  const calculado = calcularPago(pago, total);
+  const pagoFinal = calculado.pago;
+  const errorPago = calculado.error ?? (soloDirecta && centavos(pagoFinal.monto) !== centavos(total) ? `La venta directa se paga completa: ${bs(total)}` : null);
   const requiereTienda = tienda === 'todas';
 
   const error =
@@ -149,15 +157,17 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
         montoPagado: pagoFinal.monto, metodoPago: pagoFinal.metodo, pagoEfectivo: efectivo, pagoQR: qr, registradoPor: usuario?.nombre,
         // Sin cambios no se reenvía la medida: evita duplicarla en el historial en cada compra.
         medidas: tocadas && cliente && tieneLejos(m) ? { ...m, add: String(valorAdd(m.add)), nota, medidaId } : undefined,
-        lentes: lentes.map((l) => ({ tipo: l.tipo, materialId: l.organico!.id, frameId: l.montura?.id ?? '', franela: l.franela?.id ?? '', estuche: l.estuche?.id ?? '', precioTotal: precio(l) })),
+        lentes: lentes.map((l) => ({ tipo: l.tipo, materialId: l.organico!.id, frameId: l.montura?.id ?? '', precioTotal: precio(l) })),
         productos: prods.map((p) => ({ nombre: p.nombre, precio: p.precio, cantidad: p.cantidad })),
+        intermedio: conIntermedio,
+        observacion: soloDirecta ? observacion.trim() : '',
       });
       setHecha({
-        tienda: tiendaNombre, medidas: m,
+        tienda: tiendaNombre, medidas: m, intermedio: conIntermedio,
         venta: {
           id: '', codigoVenta: r.codigoVenta, fecha: new Date().toISOString(), usuario: usuario?.username ?? '', metodoPago: pagoFinal.metodo, subtotal, descuento: desc, motivoDescuento: motivo,
           total, clientName: cliente ? nombreDe(cliente) : 'Sin cliente', clienteCelular: cliente?.celular, tiendaCelular: r.tiendaCelular, tiendaId: tienda, pagoEfectivo: efectivo, pagoQR: qr,
-          lentes: lentes.map((l) => ({ id: l.id, tipo: l.tipo, organico: l.organico!.nombre, frame: l.montura?.nombre ?? '', franela: l.franela?.nombre ?? '', estuche: l.estuche?.nombre ?? '', total: precio(l) })),
+          lentes: lentes.map((l) => ({ id: l.id, tipo: l.tipo, organico: l.organico!.nombre, frame: l.montura?.nombre ?? '', franela: '', estuche: '', total: precio(l) })),
           productosAdicionales: prods.map((p) => ({ nombre: p.nombre, cantidad: p.cantidad, total: p.precio * p.cantidad })),
         },
       });
@@ -186,7 +196,7 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
     <Pantalla>
       <Nota tono="verde">Venta {hecha.venta.codigoVenta} registrada en {hecha.tienda}.</Nota>
       <Tarjeta><Dato k="Cliente" v={hecha.venta.clientName} /><Dato k="Total" v={bs(hecha.venta.total)} b /><Dato k="Pagado" v={bs(hecha.venta.pagoEfectivo + hecha.venta.pagoQR)} /><Dato k="Saldo" v={bs(hecha.venta.total - hecha.venta.pagoEfectivo - hecha.venta.pagoQR)} /></Tarjeta>
-      <Boton titulo="Compartir comprobante (PDF)" icono="file-pdf-box" onPress={() => void ejecutar(() => pdfVenta(hecha.venta, hecha.tienda, hecha.venta.lentes.length ? hecha.medidas : null))} cargando={ocupado} />
+      <Boton titulo="Compartir comprobante (PDF)" icono="file-pdf-box" onPress={() => void ejecutar(() => pdfVenta(hecha.venta, hecha.tienda, hecha.venta.lentes.length ? hecha.medidas : null, hecha.intermedio))} cargando={ocupado} />
       <Boton tipo="borde" titulo="Otra venta" icono="cart-plus" onPress={onNueva} />
       <Boton tipo="borde" titulo="Terminar" onPress={() => { onNueva(); irInicio(); }} />
     </Pantalla>
@@ -212,7 +222,7 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
         {cliente && (
           <>
             <Txt b t={18}>2. Medidas</Txt>
-            <Tarjeta><VerMedidas m={m} />{!medidasValidas(m) && <Txt t={13} c={C.rojo}>Medidas incompletas</Txt>}</Tarjeta>
+            <Tarjeta><VerMedidas m={m} intermedio={conIntermedio} />{!medidasValidas(m) && <Txt t={13} c={C.rojo}>Medidas incompletas</Txt>}</Tarjeta>
             <Fila>
               <Boton chico tipo="borde" titulo="Editar" icono="pencil" style={{ flex: 1 }} onPress={() => setEditando(true)} />
               <Boton chico tipo="borde" titulo="Historial" icono="history" style={{ flex: 1 }} onPress={() => setElegir('medida')} />
@@ -231,7 +241,7 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
               </Tarjeta>
             ))}
             <Boton tipo="borde" titulo="Agregar lente" icono="glasses" off={!tieneLejos(m) && !tieneCerca(m)} onPress={() => setElegir('tipo')} />
-            {!tieneLejos(m) ? <Txt t={13} c={C.suave}>Registra las medidas para agregar lentes.</Txt> : !tieneCerca(m) && <Txt t={13} c={C.suave}>Sin medidas de cerca solo puedes agregar Lejos. Agrega el ADD para Cerca, Bifocal o Multifocal.</Txt>}
+            {!tieneLejos(m) ? <Txt t={13} c={C.suave}>Registra las medidas para agregar lentes.</Txt> : !tieneCerca(m) && <Txt t={13} c={C.suave}>Sin medidas de cerca solo puedes agregar Lejos. Agrega el ADD para Intermedio, Cerca, Bifocal o Multifocal.</Txt>}
           </>
         )}
 
@@ -249,6 +259,7 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
           </Tarjeta>
         ))}
         <Boton tipo="borde" titulo="Agregar producto" icono="plus" off={requiereTienda} onPress={() => setElegir('producto')} />
+        {soloDirecta && <Campo label="Observación (opcional)" placeholder="Ej: solo arreglo" value={observacion} onChangeText={setObservacion} maxLength={200} />}
 
         <Txt b t={18}>Pago</Txt>
         <Tarjeta style={{ gap: 12 }}>
@@ -264,8 +275,9 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
             </>
           )}
           <Dato k="Total" v={bs(total)} b />
+          {soloDirecta && <Nota tono="verde">Venta directa: se cobra completa ({bs(total)}) y se entrega ahora.</Nota>}
           <FormularioPago valor={pago} onChange={setPago} saldo={total} />
-          {!errorPago && <Dato k="Saldo pendiente" v={bs(total - pagoFinal.monto)} />}
+          {!errorPago && !soloDirecta && <Dato k="Saldo pendiente" v={bs(total - pagoFinal.monto)} />}
         </Tarjeta>
       </Pantalla>
 
@@ -278,12 +290,10 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
             <Txt t={13} c={C.suave}>Grado {grado(l.tipo, m).toFixed(2)}</Txt>
             {l.organico && <Dato k={`Orgánico: ${l.organico.nombre}`} v={`2 × ${bs(l.organico.precio)}`} />}
             <Dato k={`Montura: ${l.montura?.nombre ?? 'sin montura'}`} v={l.montura ? bs(l.montura.precio) : '—'} />
-            {l.franela && <Dato k={`Franela: ${l.franela.nombre}`} v="Incluida" />}
-            {l.estuche && <Dato k={`Estuche: ${l.estuche.nombre}`} v="Incluido" />}
           </Tarjeta>
         ))}
-        {lentes.length > 0 && <Tarjeta><Txt b>Medidas</Txt><VerMedidas m={m} />{!!nota && <Txt t={13} c={C.suave}>Nota: {nota}</Txt>}</Tarjeta>}
-        {prods.length > 0 && <Tarjeta><Txt b>Productos</Txt>{prods.map((p) => <Dato key={p.id} k={`${p.cantidad} × ${p.nombre}`} v={bs(p.precio * p.cantidad)} />)}</Tarjeta>}
+        {lentes.length > 0 && <Tarjeta><Txt b>Medidas</Txt><VerMedidas m={m} intermedio={conIntermedio} />{!!nota && <Txt t={13} c={C.suave}>Nota: {nota}</Txt>}</Tarjeta>}
+        {prods.length > 0 && <Tarjeta><Txt b>Productos</Txt>{prods.map((p) => <Dato key={p.id} k={`${p.cantidad} × ${p.nombre}`} v={bs(p.precio * p.cantidad)} />)}{soloDirecta && !!observacion.trim() && <Txt t={13} c={C.suave}>Obs.: {observacion.trim()}</Txt>}</Tarjeta>}
         <Tarjeta>
           <Dato k="Subtotal" v={bs(subtotal)} />
           {desc > 0 && <Dato k={`Descuento (${motivo.trim()})`} v={`− ${bs(desc)}`} />}
@@ -299,7 +309,7 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
         setNota(g.nota || ''); setMedidaId(g.id); setTocadas(false); setElegir(null);
       }} />
       <Hoja visible={elegir === 'tipo'} titulo="Tipo de lente" onCerrar={() => setElegir(null)}>
-        <Segmentos<TipoLente | ''> valor="" opciones={(['Lejos', 'Cerca', 'Bifocal', 'Multifocal'] as TipoLente[]).filter((t) => tipoDisponible(t, m)).map((t) => ({ v: t, t }))}
+        <Segmentos<TipoLente | ''> valor="" opciones={(['Lejos', 'Intermedio', 'Cerca', 'Bifocal', 'Multifocal'] as TipoLente[]).filter((t) => tipoDisponible(t, m)).map((t) => ({ v: t, t }))}
           onChange={(t) => { if (t) setLentes((l) => [...l, { id: String(++secuencia), tipo: t }]); setElegir(null); }} />
       </Hoja>
       <ElegirArticulo titulo={elegir === 'producto' ? 'Agregar producto' : null} buscar={(q) => api.productos(q, negocioId, tienda)} onCerrar={() => setElegir(null)} onElegir={agregar} />

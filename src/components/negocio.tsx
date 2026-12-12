@@ -7,7 +7,7 @@ import { useAuth } from '../context/Auth';
 import { caja, clientes, medidas as apiMedidas } from '../lib/api';
 import { bs, fechaHora, mensaje, normalizar } from '../lib/formato';
 import { useCargar, useRetraso } from '../lib/hooks';
-import { addPositivo, calcularCerca, formatear, tieneLejos } from '../lib/optica';
+import { addPositivo, calcularCerca, formatear, intermedioDe, tieneLejos } from '../lib/optica';
 import { pagoInicial, type FormPago } from '../lib/pago';
 import type { Articulo, Cliente, Entrega, MedidaGuardada, Medidas, Metodo, Ojo, OrganicoVenta } from '../lib/tipos';
 import { Boton, Buscador, Campo, Cargando, Chip, Dato, ErrorCaja, Fila, Hoja, Nota, Segmentos, Selector, Tarjeta, tonoPago, Txt, Vacio } from './ui';
@@ -121,6 +121,7 @@ export function ElegirArticulo({ titulo, buscar, onCerrar, onElegir, vacio = 'Si
   useEffect(() => { setQ(''); setR({ l: [], cargando: !!titulo }); }, [titulo]);
   useEffect(() => {
     if (!titulo) return;
+    if (!term.trim()) { setR({ l: [], cargando: false }); return; }
     let vivo = true;
     setR((x) => ({ ...x, cargando: true, error: undefined }));
     buscar(term).then((l) => vivo && setR({ l, cargando: false })).catch((e) => vivo && setR({ l: [], cargando: false, error: mensaje(e) }));
@@ -129,7 +130,7 @@ export function ElegirArticulo({ titulo, buscar, onCerrar, onElegir, vacio = 'Si
   }, [titulo, term]);
   return (
     <Hoja visible={!!titulo} titulo={titulo ?? ''} onCerrar={onCerrar}>
-      <Buscador valor={q} onChange={setQ} placeholder="Buscar" />
+      <Buscador valor={q} onChange={setQ} placeholder="Escribe el nombre o código" />
       {r.cargando && <Cargando />}
       {!!r.error && <ErrorCaja texto={r.error} />}
       {!r.cargando && r.l.map((a) => {
@@ -141,7 +142,7 @@ export function ElegirArticulo({ titulo, buscar, onCerrar, onElegir, vacio = 'Si
           </Tarjeta>
         );
       })}
-      {!r.cargando && !r.error && r.l.length === 0 && <Vacio texto={q.trim() ? 'Sin resultados' : vacio} />}
+      {!r.cargando && !r.error && r.l.length === 0 && <Vacio texto={q.trim() ? `Sin resultados. ${vacio}` : 'Escribe para buscar'} />}
     </Hoja>
   );
 }
@@ -209,7 +210,8 @@ export function EditorMedidas({ m, onChange }: { m: Medidas; onChange: (m: Medid
   );
 }
 
-export function VerMedidas({ m }: { m?: Medidas | null }) {
+/** Con `intermedio`, muestra también la fila calculada (lejos + ADD/2). */
+export function VerMedidas({ m, intermedio = false }: { m?: Medidas | null; intermedio?: boolean }) {
   if (!m || !tieneLejos(m)) return <Txt c={C.suave}>Sin medidas registradas</Txt>;
   const f = (n: string, o: Ojo) => (
     <Fila key={n}>{[n, o.esfera || '—', o.cilindro || '—', o.eje || '—'].map((x, i) => <Txt key={i} b={i === 0} t={14} style={{ flex: 1, textAlign: i ? 'center' : 'left' }}>{x}</Txt>)}</Fila>
@@ -223,6 +225,7 @@ export function VerMedidas({ m }: { m?: Medidas | null }) {
   return (
     <View style={{ gap: 8 }}>
       {t('Lejos', m.lejosDerecho, m.lejosIzquierdo)}
+      {intermedio && addPositivo(m.add) && t('Intermedio', intermedioDe(m.lejosDerecho, m.add), intermedioDe(m.lejosIzquierdo, m.add))}
       {addPositivo(m.add) && t('Cerca', m.cercaDerecho, m.cercaIzquierdo)}
       <Txt t={14} c={C.suave}>{m.dip ? `DIP: ${m.dip} mm   ` : ''}{addPositivo(m.add) ? `ADD: ${m.add}` : ''}</Txt>
     </View>
