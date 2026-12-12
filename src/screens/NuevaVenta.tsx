@@ -1,6 +1,6 @@
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { EditorMedidas, ElegirArticulo, ElegirCliente, ElegirMedida, FormularioPago, nombreDe, organicoArticulo, useCajaAbierta, VerMedidas } from '../components/negocio';
 import { Boton, BotonIco, Campo, confirmar, Dato, Fila, Hoja, Ico, Nota, Pantalla, Segmentos, Tarjeta, Txt } from '../components/ui';
 import { C } from '../config';
@@ -79,6 +79,9 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
   const [revisando, setRevisando] = useState(false);
   const [pago, setPago] = useState(pagoInicial());
   const [observacion, setObservacion] = useState('');
+  // Venta directa plegada: se abre al tocarla o si ya tiene productos.
+  const [directaAbierta, setDirectaAbierta] = useState(false);
+  const directaVisible = directaAbierta || prods.length > 0;
   const [elegir, setElegir] = useState<null | 'cliente' | 'medida' | 'tipo' | 'producto' | { id: string; r: Ranura }>(null);
   const [hecha, setHecha] = useState<{ venta: Venta; medidas: Medidas; tienda: string; intermedio: boolean } | null>(null);
   const { abierta, error: errorCaja } = useCajaAbierta(tienda);
@@ -212,61 +215,78 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
 
         <GuiaVenta />
 
-        <Txt b t={18}>1. Cliente</Txt>
+        {/* 1. Cliente */}
+        <Fila style={{ marginTop: 6 }}><Ico n="account" c={C.primario} /><Txt b t={17} style={{ flex: 1 }}>Cliente</Txt></Fila>
         {cliente ? (
           <Tarjeta><Fila><Txt b style={{ flex: 1 }}>{nombreDe(cliente)}</Txt><BotonIco n="close" etiqueta="Quitar cliente" c={C.rojo} onPress={() => { turno.current++; setCliente(null); setLentes([]); setM(medidasVacias()); setNota(''); setMedidaId(null); setTocadas(false); }} /></Fila>
             <Txt t={13} c={C.suave}>CI {cliente.carnet} · {cliente.celular}</Txt></Tarjeta>
         ) : <Boton tipo="borde" titulo="Elegir cliente" icono="account-search" onPress={() => setElegir('cliente')} />}
-        {!cliente && <Txt t={13} c={C.suave}>Opcional si solo vendes productos.</Txt>}
+        {!cliente && <Txt t={13} c={C.suave}>Para vender lentes elige el cliente. Para venta directa es opcional.</Txt>}
 
+        {/* 2. Venta directa: plegada hasta tocarla (o si ya tiene productos) */}
+        <Tarjeta style={{ gap: 10 }}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: directaVisible }} style={{ minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8 }}
+            onPress={() => { if (!prods.length) setDirectaAbierta(!directaAbierta); }}>
+            <Ico n="shopping-outline" c={C.primario} />
+            <Txt b t={17} style={{ flex: 1 }}>Venta directa{prods.length ? ` (${prods.length})` : ''}</Txt>
+            {!prods.length && <><Txt t={13} c={C.suave}>{directaVisible ? 'Cerrar' : 'Agregar productos'}</Txt><Ico n={directaVisible ? 'chevron-up' : 'chevron-down'} c={C.suave} /></>}
+          </Pressable>
+          {directaVisible && (
+            <>
+              {prods.map((p) => (
+                <View key={p.id} style={{ gap: 4, borderTopWidth: 1, borderTopColor: C.borde, paddingTop: 8 }}>
+                  <Dato k={p.nombre} v={bs(p.precio * p.cantidad)} b />
+                  <Fila>
+                    <BotonIco n="minus-circle-outline" etiqueta="Menos" onPress={() => setProds((l) => l.map((x) => (x.id === p.id ? { ...x, cantidad: Math.max(1, x.cantidad - 1) } : x)))} />
+                    <Txt b>{p.cantidad}</Txt>
+                    <BotonIco n="plus-circle-outline" etiqueta="Más" onPress={() => setProds((l) => l.map((x) => (x.id === p.id ? { ...x, cantidad: Math.min(x.cantidad + 1, x.stock ?? Infinity) } : x)))} />
+                    <Txt t={13} c={C.suave} style={{ flex: 1 }}>{p.stock === null ? '' : `Stock ${p.stock}`}</Txt>
+                    <BotonIco n="delete" etiqueta="Quitar producto" c={C.rojo} onPress={() => setProds((l) => l.filter((x) => x.id !== p.id))} />
+                  </Fila>
+                </View>
+              ))}
+              <Boton tipo="borde" titulo="Agregar producto" icono="plus" off={requiereTienda} onPress={() => setElegir('producto')} />
+              {soloDirecta && <Campo label="Observación (opcional)" placeholder="Ej: solo arreglo" value={observacion} onChangeText={setObservacion} maxLength={200} />}
+            </>
+          )}
+        </Tarjeta>
+
+        {/* 3. Medidas y lentes (con cliente) */}
         {cliente && (
           <>
-            <Txt b t={18}>2. Medidas</Txt>
+            <Fila style={{ marginTop: 6 }}><Ico n="eye-outline" c={C.primario} /><Txt b t={17} style={{ flex: 1 }}>Medidas y lentes</Txt></Fila>
             <Tarjeta><VerMedidas m={m} intermedio={conIntermedio} />{!medidasValidas(m) && <Txt t={13} c={C.rojo}>Medidas incompletas</Txt>}</Tarjeta>
             <Fila>
-              <Boton chico tipo="borde" titulo="Editar" icono="pencil" style={{ flex: 1 }} onPress={() => setEditando(true)} />
-              <Boton chico tipo="borde" titulo="Historial" icono="history" style={{ flex: 1 }} onPress={() => setElegir('medida')} />
+              <Boton chico tipo="borde" titulo="Editar medidas" icono="pencil" style={{ flex: 1 }} onPress={() => setEditando(true)} />
+              <Boton chico tipo="borde" titulo="Anteriores" icono="history" style={{ flex: 1 }} onPress={() => setElegir('medida')} />
             </Fila>
-            <Txt b t={18}>3. Lentes</Txt>
-            {lentes.map((l) => (
-              <Tarjeta key={l.id}>
-                <Fila><Txt b style={{ flex: 1 }}>{l.tipo}</Txt><Txt b>{bs(precio(l))}</Txt><BotonIco n="delete" etiqueta="Quitar lente" c={C.rojo} onPress={() => setLentes((x) => x.filter((y) => y.id !== l.id))} /></Fila>
-                <Txt t={13} c={C.suave}>Grado {grado(l.tipo, m).toFixed(2)}</Txt>
+            <Boton titulo="Agregar lente con estas medidas" icono="glasses" off={!tieneLejos(m) && !tieneCerca(m)} onPress={() => setElegir('tipo')} />
+            {!tieneLejos(m) ? <Txt t={13} c={C.suave}>Registra las medidas para agregar lentes.</Txt> : !tieneCerca(m) && <Txt t={13} c={C.suave}>Sin ADD solo puedes agregar Lejos. Con ADD: Intermedio, Cerca, Bifocal o Multifocal.</Txt>}
+            {lentes.map((l, k) => (
+              <Tarjeta key={l.id} style={{ borderColor: l.organico ? C.borde : C.ambar }}>
+                <Fila><Txt b style={{ flex: 1 }}>Lente {k + 1} · {l.tipo}</Txt><Txt b>{bs(precio(l))}</Txt><BotonIco n="delete" etiqueta="Quitar lente" c={C.rojo} onPress={() => setLentes((x) => x.filter((y) => y.id !== l.id))} /></Fila>
+                <Txt t={13} c={C.suave}>Grado {grado(l.tipo, m).toFixed(2)}{conIntermedio && l.tipo === 'Multifocal' ? ' · incluye intermedio' : ''}</Txt>
                 {RANURAS.map((r) => (
                   <Fila key={r.k}>
-                    <Boton chico tipo="borde" style={{ flex: 1, justifyContent: 'flex-start' }} off={requiereTienda} titulo={l[r.k] ? `${r.t}: ${l[r.k]!.nombre}` : `${r.t}${r.k === 'organico' ? ' *' : ''}`} onPress={() => setElegir({ id: l.id, r: r.k })} />
+                    <Boton chico tipo="borde" style={{ flex: 1, justifyContent: 'flex-start' }} off={requiereTienda} titulo={l[r.k] ? `${r.t}: ${l[r.k]!.nombre}` : `${r.t}${r.k === 'organico' ? ' (obligatorio)' : ' (opcional)'}`} onPress={() => setElegir({ id: l.id, r: r.k })} />
                     {l[r.k] && <BotonIco n="close" etiqueta={`Quitar ${r.t}`} c={C.suave} onPress={() => setLentes((x) => x.map((y) => (y.id === l.id ? { ...y, [r.k]: undefined } : y)))} />}
                   </Fila>
                 ))}
               </Tarjeta>
             ))}
-            <Boton tipo="borde" titulo="Agregar lente" icono="glasses" off={!tieneLejos(m) && !tieneCerca(m)} onPress={() => setElegir('tipo')} />
-            {!tieneLejos(m) ? <Txt t={13} c={C.suave}>Registra las medidas para agregar lentes.</Txt> : !tieneCerca(m) && <Txt t={13} c={C.suave}>Sin medidas de cerca solo puedes agregar Lejos. Agrega el ADD para Intermedio, Cerca, Bifocal o Multifocal.</Txt>}
           </>
         )}
 
-        <Txt b t={18}>Productos</Txt>
-        {prods.map((p) => (
-          <Tarjeta key={p.id}>
-            <Dato k={p.nombre} v={bs(p.precio * p.cantidad)} b />
-            <Fila>
-              <BotonIco n="minus-circle-outline" etiqueta="Menos" onPress={() => setProds((l) => l.map((x) => (x.id === p.id ? { ...x, cantidad: Math.max(1, x.cantidad - 1) } : x)))} />
-              <Txt b>{p.cantidad}</Txt>
-              <BotonIco n="plus-circle-outline" etiqueta="Más" onPress={() => setProds((l) => l.map((x) => (x.id === p.id ? { ...x, cantidad: Math.min(x.cantidad + 1, x.stock ?? Infinity) } : x)))} />
-              <Txt t={13} c={C.suave} style={{ flex: 1 }}>{p.stock === null ? '' : `Stock ${p.stock}`}</Txt>
-              <BotonIco n="delete" etiqueta="Quitar producto" c={C.rojo} onPress={() => setProds((l) => l.filter((x) => x.id !== p.id))} />
-            </Fila>
-          </Tarjeta>
-        ))}
-        <Boton tipo="borde" titulo="Agregar producto" icono="plus" off={requiereTienda} onPress={() => setElegir('producto')} />
-        {soloDirecta && <Campo label="Observación (opcional)" placeholder="Ej: solo arreglo" value={observacion} onChangeText={setObservacion} maxLength={200} />}
-
-        <Txt b t={18}>Pago</Txt>
+        {/* 4. Resumen y pago */}
+        <Fila style={{ marginTop: 6 }}><Ico n="cash-register" c={C.primario} /><Txt b t={17} style={{ flex: 1 }}>Resumen y pago</Txt></Fila>
         <Tarjeta style={{ gap: 12 }}>
+          {lentes.map((l, k) => <Dato key={l.id} k={`Lente ${k + 1} · ${l.tipo}${l.organico ? '' : ' (falta orgánico)'}`} v={bs(precio(l))} />)}
+          {prods.map((p) => <Dato key={p.id} k={`${p.cantidad} × ${p.nombre}`} v={bs(p.precio * p.cantidad)} />)}
+          {!lentes.length && !prods.length && <Txt t={13} c={C.suave}>Todavía no hay lentes ni productos.</Txt>}
           <Dato k="Subtotal" v={bs(subtotal)} />
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: conDescuento }} accessibilityLabel="Descuento" style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: conDescuento }} accessibilityLabel="Descuento" style={{ minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 8 }}
             onPress={() => { if (conDescuento) { setDescuento(''); setMotivo(''); } setConDescuento(!conDescuento); }}>
-            <Ico n="tag-outline" c={C.primario} /><Txt c={C.primario} b style={{ flex: 1 }}>{conDescuento ? 'Quitar descuento' : 'Agregar descuento'}</Txt><Ico n={conDescuento ? 'chevron-up' : 'chevron-down'} c={C.primario} />
+            <Txt c={C.primario} t={14}>{conDescuento ? 'Quitar descuento' : '+ Aplicar descuento'}</Txt>
           </Pressable>
           {conDescuento && (
             <>
@@ -274,7 +294,7 @@ function Formulario({ navigation, onNueva }: { navigation: any; onNueva: () => v
               <Campo label="Motivo del descuento" value={motivo} onChangeText={setMotivo} />
             </>
           )}
-          <Dato k="Total" v={bs(total)} b />
+          <Dato k="Total a pagar" v={bs(total)} b />
           {soloDirecta && <Nota tono="verde">Venta directa: se cobra completa ({bs(total)}) y se entrega ahora.</Nota>}
           <FormularioPago valor={pago} onChange={setPago} saldo={total} />
           {!errorPago && !soloDirecta && <Dato k="Saldo pendiente" v={bs(total - pagoFinal.monto)} />}
